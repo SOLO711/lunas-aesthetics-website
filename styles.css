@@ -1422,6 +1422,11 @@ p { margin-bottom: 1rem; }
 
 /* ── Products / Shop ── */
 .shop-topbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 2rem; flex-wrap: wrap; gap: 1rem; }
+/* KRX storefront: eleven category tabs always overflow one row, so let the tab
+   strip claim the free space and wrap inside itself, and keep the cart pinned to
+   the right. Without this the cart drops to its own line, left-aligned. */
+.shop-topbar .filter-tabs { flex: 1 1 auto; min-width: 0; }
+.shop-topbar .filter-tabs + .cart-btn { margin-left: auto; flex: 0 0 auto; }
 .cart-btn {
   display: flex; align-items: center; gap: 0.5rem;
   padding: 10px 20px; border-radius: 2px;
