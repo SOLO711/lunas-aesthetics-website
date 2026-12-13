@@ -1797,7 +1797,7 @@ function renderCart() {
   const totalQty = cart.reduce((s, i) => s + i.qty, 0);
   if (countEl) { countEl.textContent = totalQty; countEl.style.display = totalQty ? '' : 'none'; }
   if (!cart.length) {
-    itemsWrap.innerHTML = '<div class="cart-empty-msg"><div class="cart-empty-icon">🛍️</div><p>Your cart is empty.</p></div>';
+    itemsWrap.innerHTML = '<div class="cart-empty-msg"><div class="cart-empty-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg></div><p>Your cart is empty.</p></div>';
     if (totalEl) totalEl.textContent = 'TTD 0';
     return;
   }
@@ -1907,18 +1907,22 @@ document.getElementById('checkoutForm')?.addEventListener('submit', async e => {
   const toast = document.getElementById('orderSuccess');
   if (toast) { toast.style.display = 'block'; setTimeout(() => toast.style.display = 'none', 6000); }
   submitBtn.disabled = false;
-  submitBtn.textContent = 'Send Order ✉️';
+  submitBtn.textContent = 'Send Order';
   e.target.reset();
 });
 
 renderCart();
 
-/* ── Professionals Only Shop (Bushbalm Pro wholesale) ── */
-function initProShop() {
-  const grid = document.getElementById('proProductGrid');
-  if (!grid) return;
+/* ── Professionals Only Shops (Bushbalm Pro + KRX Pro wholesale) ── */
+/* One engine, two storefronts. Each page mounts only its own grid, so
+   initProStore() bails out on every page that does not hold it. The ids inside
+   the checkout modal (pcName, pcDelivery, pcIsland, pcSubtotal …) are shared by
+   both because the two storefronts never appear on the same page.
+   Prices here are for DISPLAY ONLY — /api/public/order reprices every order from
+   functions/_proPrices.js, so a product added here but not mirrored there cannot
+   be checked out. */
 
-  const PRO_PRODUCTS = [
+const BUSHBALM_PRODUCTS = [
     { id: 1,  name: "Basic Starter Kit: Best for Beginners", shortDesc: "A curated starter bundle covering Nude, Watermelon Sugar & Bermuda aftercare, plus Roller Rescue serum and toner pads. Includes free backbar oil, window sticker, tent cards & retail display box.", price: 3500.00, image: "basic-starter-kit.jpeg" },
     { id: 2,  name: "Bushbalm Pro Starter Kit", shortDesc: "The complete pro bundle: full oil & scrub range across scents, Hydrogel Vajacial strips, Roller Rescue serum, toner pads & Brightening Gel — plus free backbar oils, window sticker, tent cards & retail display box.", price: 4500.00, image: "pro-starter-kit.jpeg" },
     { id: 3,  name: "x6 Nude · Ingrown Hair + Pre-Post Wax Oil (1 fl oz)", shortDesc: "Antioxidant-rich oil that softens skin and reduces ingrown hairs & razor bumps after hair removal. Signature barely-there tea tree scent.", price: 1250.00, image: "nude-oil.jpeg" },
@@ -1989,11 +1993,126 @@ function initProShop() {
     { id: 68, name: "Bermuda · Dark Spot Exfoliating Scrub (8 fl oz)", shortDesc: "Hydrating sugar scrub that smooths skin while reducing the look of dark spots. Fresh citrus scent. Sold individually — also available as an x6 pack.", price: 200.00, image: "bermuda-scrub.jpeg" },
     { id: 69, name: "Watermelon Sugar · Ingrown Hair Exfoliating Body Scrub (8 fl oz)", shortDesc: "Lightweight sugar scrub that clears pores and softens skin pre- and post-treatment while reducing the look of ingrown hairs and razor bumps. Juicy, sweet watermelon scent. Sold individually — also available as an x6 pack.", price: 200.00, image: "watermelon-sugar-scrub.jpeg" },
     { id: 70, name: "Watermelon Sugar · Ingrown Hair + Pre-Post Wax Oil (1 fl oz)", shortDesc: "Antioxidant-rich oil that softens skin and reduces ingrown hairs & razor bumps after hair removal. Juicy, sweet watermelon scent. Sold individually — also available as an x6 pack.", price: 200.00, image: "watermelon-sugar-oil.jpeg" },
-  ];
+];
+
+/* KRX Aesthetics professional range.
+   Generated from the Dermhub invoice PO20260687 cross-matched against the KRX
+   Aesthetics TT order form. ids start at 1001 so they can never collide with the
+   Bushbalm ids above. Photos live in products-krx/; image is deliberately blank
+   until the official KRX photo pack arrives, which renders a line-art icon and
+   issues no network request. A missing photo falls back to
+   a line-art icon rather than breaking the card.
+   PRICES HERE ARE FOR DISPLAY ONLY — functions/_proPrices.js is what the server
+   charges, and it is GENERATED FROM THIS ARRAY. After editing anything here, run
+   the generator again so the two cannot drift apart. */
+const KRX_PRODUCTS = [
+  { id: 1001, name: "Gold Peptide Meso Booster Ampoule", shortDesc: "Infused with 99.9% pure 24K gold, known for its anti-inflammatory and antioxidant benefits. Boosts collagen production, reduces redness and enhances the skin's natural glow. 5ml x 5 ampoules.", price: 750.00, image: "", cat: "boosters" },
+  { id: 1002, name: "DERM Acne Meso Booster Ampoule", shortDesc: "Formulated to fight acne at the source, targeting blackheads, whiteheads and mild breakouts. Antibacterial and anti-inflammatory actives control oil, reduce redness and stop acne-causing bacteria spreading. 5ml x 5 ampoules.", price: 750.00, image: "", cat: "boosters" },
+  { id: 1003, name: "Hydro Stemcell Meso Booster Ampoule", shortDesc: "Hyaluronic acid with a blend of glow-enhancing ingredients that deeply hydrate, plump and revitalise. Boosts moisture and restores a healthy, luminous look. 5ml x 5 ampoules.", price: 750.00, image: "", cat: "boosters" },
+  { id: 1004, name: "Boto-RX Meso Booster Ampoule", shortDesc: "Combines a micro-dose of botulinum toxin with skin-smoothing actives to visibly lift and firm. Targets fine lines, wrinkles and crow's feet while tightening pores. 5ml x 5 ampoules.", price: 850.00, image: "", cat: "boosters" },
+  { id: 1005, name: "Salmon DNA Meso Booster Ampoule", shortDesc: "Packed with PDRN derived from salmon, known for its healing and skin-repairing powers. Helps reduce acne scars, stretch marks and uneven texture while deeply moisturising. 5ml x 5 ampoules.", price: 850.00, image: "", cat: "boosters" },
+  { id: 1006, name: "White & Bright Meso Booster Ampoule", shortDesc: "A gentle route to brighter, even-toned skin, made without harsh chemicals. Lightens dark spots, boosts radiance and protects with antioxidants. 5ml x 5 ampoules.", price: 750.00, image: "", cat: "boosters" },
+  { id: 1007, name: "Trial Package Kit - Meso Boosters", shortDesc: "A customisable set of the best-selling Meso Boosters, available across all variants including DERM Acne, Salmon DNA, Boto-RX, Gold Peptide and White & Bright. 5ml x 10 syringes.", price: 1350.00, image: "", cat: "boosters" },
+  { id: 1008, name: "Thread Fill Ampoule", shortDesc: "Absorbable collagen threads suspended in a lifting, anti-wrinkle serum for a needle-free facelift effect. Ideal for nano-needling and microneedling. 2ml x 10 syringes.", price: 850.00, image: "", cat: "boosters" },
+  { id: 1009, name: "Inflacure Healing Active", shortDesc: "Calms inflamed, irritated skin with urea, chlorophyll, peptides and botanical root extracts. Soothes eczema, rosacea, dermatitis and burns, and speeds recovery after procedures. 2ml x 5 syringes.", price: 560.00, image: "", cat: "boosters" },
+  { id: 1010, name: "O2 Booster Ampoule", shortDesc: "An oxygenating booster that revives dull, tired skin and supports a brighter, healthier-looking complexion. 130ml.", price: 585.00, image: "", cat: "boosters" },
+  { id: 1011, name: "Skin Preparation Exfoliant Solution", shortDesc: "A gentle multi-acid exfoliator that lifts dead skin cells, boosts cellular renewal and stimulates collagen. The first step before any facial, improving absorption without stripping the barrier. 150ml.", price: 295.00, image: "", cat: "prep" },
+  { id: 1012, name: "Gentle Enzyme Milk Cleanser & Make-up Remover", shortDesc: "A mild enzyme formula that lightly exfoliates while removing make-up, dirt and excess oil. Preps the skin for facial procedures; ideal for normal to dry skin. 250ml.", price: 220.00, image: "", cat: "prep" },
+  { id: 1013, name: "Antibacterial Enzyme Milk Cleanser & Make-up Remover", shortDesc: "Enzymes plus anti-acne actives lift make-up, oil and impurities while soothing breakouts and balancing sebum. Suits normal, combination and oily skin. 250ml.", price: 220.00, image: "", cat: "prep" },
+  { id: 1014, name: "Pre-Cleansing Oil with Fermented Extracts", shortDesc: "A nourishing double-cleanse essential that melts away all make-up, even waterproof, while hydrating the skin. Enriched with fermented extracts. 155ml.", price: 195.00, image: "", cat: "prep" },
+  { id: 1015, name: "Pre-Extraction Softening Mask", shortDesc: "A pore-opening salt mask that softens whiteheads, blackheads and ingrowns for easier removal without irritation. Use before suction, manual extraction or dermaplaning. 220g.", price: 310.00, image: "", cat: "prep" },
+  { id: 1016, name: "OxyGlow Oxygen Bubble Cleanser with Pumpkin", shortDesc: "An oxygenating bubble cleanser that purifies deeply while nourishing with vitamins A and C. Hydrates, softens and exfoliates for smooth, revitalised skin. 5g x 30 sachets.", price: 395.00, image: "", cat: "prep" },
+  { id: 1017, name: "OxyGlow Oxygen Bubble Cleanser with Blue Tansy", shortDesc: "A cooling oxygenating cleanser with ceramide and niacinamide, mint leaf for natural toning and blue tansy for antibacterial and anti-inflammatory benefit. 5g x 30 sachets.", price: 395.00, image: "", cat: "prep" },
+  { id: 1018, name: "OxyGlow Oxygen Bubble Cleanser with Spirulina", shortDesc: "An antioxidant-rich oxygenating cleanse with phycocyanin and carotenoids that fight free radicals and detoxify, leaving skin refreshed and resilient. 5g x 30 sachets.", price: 395.00, image: "", cat: "prep" },
+  { id: 1019, name: "Pre-Peel Cleanser", shortDesc: "A pH-correct cleanser that prepares the skin for KRX chemical or herbal peels. Enriched with botanical and organic extracts for optimal absorption. 250ml.", price: 300.00, image: "", cat: "peels" },
+  { id: 1020, name: "Pre-Peel Toner", shortDesc: "A balancing toner that removes lingering make-up, dirt and oil that would otherwise block peel penetration, ensuring the skin is properly prepped. 250ml.", price: 300.00, image: "", cat: "peels" },
+  { id: 1021, name: "Post-Peel Toner (Neutraliser)", shortDesc: "Instantly neutralises residual acids after any KRX peel, restoring pH balance while soothing and hydrating for a safe, comfortable recovery. 250ml.", price: 340.00, image: "", cat: "peels" },
+  { id: 1022, name: "Blue Peel", shortDesc: "A ten-minute multi-acid exfoliator with glycolic, lactic, tartaric, citric and salicylic acids. Reduces dark spots, smooths fine lines and evens tone with minimal downtime. 50ml.", price: 470.00, image: "", cat: "peels" },
+  { id: 1023, name: "Glow Peel", shortDesc: "A professional-grade 40% glycolic peel at pH 2.9, formulated for deeper penetration and improved absorption. Exfoliates and revitalises for brighter, smoother skin. 50ml.", price: 470.00, image: "", cat: "peels" },
+  { id: 1024, name: "Brightening Peel", shortDesc: "A 40% lactic acid peel at pH 2.9 that brightens tone, refines pores and smooths fine lines. Lactic acid's mild nature suits sensitive or reactive skin. 50ml.", price: 470.00, image: "", cat: "peels" },
+  { id: 1025, name: "Green Sea Peel", shortDesc: "A fully natural alternative to chemical peels, formulated with marine extracts and manually adjustable to a light, medium or deep treatment. Improves discolouration, scars, texture and dullness. 2g x 5 powder plus 5ml x 5 activator.", price: 975.00, image: "", cat: "peels" },
+  { id: 1026, name: "R-3 Therapeel", shortDesc: "A 3% retinol anti-aging peel at pH 1.8 with six botanical extracts and hyaluronic acid. Smooths wrinkles, reduces age spots and boosts collagen production. 3ml x 10 vials.", price: 950.00, image: "", cat: "peels" },
+  { id: 1027, name: "V-Tox Higher Power Lift Mask", shortDesc: "Six types of collagen, eleven peptides, niacinamide and ten fruit and leaf extracts lift, tighten and firm, with visible results after a single session. 100ml.", price: 775.00, image: "", cat: "masks" },
+  { id: 1028, name: "Whitening Arbutin Gelee Mask", shortDesc: "Arbutin, a potent brightening ingredient, lightens dark spots and evens skin tone, visibly improving dullness and uneven complexion. 500g.", price: 260.00, image: "", cat: "masks" },
+  { id: 1029, name: "Super Astaxanthin Gelee Mask", shortDesc: "Infused with astaxanthin, one of the most powerful antioxidants, for preventative and reparative anti-aging. Calms inflammation and supports sensitive skin. 500g.", price: 260.00, image: "", cat: "masks" },
+  { id: 1030, name: "Hydrating Hyaluron Gelee Mask", shortDesc: "Packed with hyaluronic acid to deeply hydrate, lock in moisture and smooth uneven tone. Restores plumpness to dry, dehydrated or dull skin. 500g.", price: 260.00, image: "", cat: "masks" },
+  { id: 1031, name: "Cryofacial Icy Mask", shortDesc: "Delivers the benefits of cryotherapy by mixing powder with cold water for a skin-cooling treatment. Reduces inflammation, breakouts and oil imbalance while strengthening the barrier. 55g.", price: 275.00, image: "", cat: "masks" },
+  { id: 1032, name: "Carboxy Therapy Mini Gel & Mask Sheet", shortDesc: "A trial-sized version of the 500ml kit delivering the same non-invasive CO2 therapy: firming, brightening, pore-refining and hydrating. 150ml gel plus 6 face and neck masks.", price: 700.00, image: "", cat: "masks" },
+  { id: 1033, name: "Jelly Mist Spray-On Gel Mask", shortDesc: "Mask-level skincare in a mist that stays on the skin for up to six hours. Lightweight yet powerful, it hydrates, soothes and brightens. 105g.", price: 255.00, image: "", cat: "masks" },
+  { id: 1034, name: "BioHerb 50 Herbal Resurfacing Peel", shortDesc: "A gentler at-home alternative to the Green Sea Peel, seventy percent milder but still effective. Brightens, smooths and supports collagen renewal with little to no peeling. 20g.", price: 280.00, image: "", cat: "masks" },
+  { id: 1035, name: "All Day Glow Gel Cleanser", shortDesc: "A gentle daily cleanser that deeply cleans without stripping, unclogs pores and nourishes the skin for a refreshed, healthy glow. 100ml.", price: 195.00, image: "", cat: "glow" },
+  { id: 1036, name: "All Day Glow Quenching Toner", shortDesc: "Balances dry and oily skin while boosting glow, elasticity and plumpness. The step after cleansing, morning and night. 120ml.", price: 210.00, image: "", cat: "glow" },
+  { id: 1037, name: "All Day Glow Vitamin C Serum", shortDesc: "Brightens and hydrates, refining skin texture and smoothing imperfections for a clearer, more radiant complexion. 50g.", price: 395.00, image: "", cat: "glow" },
+  { id: 1038, name: "All Day Glow Aqua Cream", shortDesc: "An oil-free, fast-absorbing cream with moringa, hippophae water and twelve multivitamins, delivering anti-aging, blemish-clearing and intense hydration. 50g.", price: 195.00, image: "", cat: "glow" },
+  { id: 1039, name: "All Day Glow Sunblocker SPF50+ PA+++", shortDesc: "A waterproof, sweat-proof sunscreen infused with calming botanicals, shielding against UVA, UVB and blue light. 50g.", price: 210.00, image: "", cat: "glow" },
+  { id: 1040, name: "Cica Recovery 2-in-1 Mask Cleanser", shortDesc: "Transforms from clay to foam, hydrating, soothing and repairing while gently cleansing. Suits daily use, post-facial recovery and sensitive conditions such as eczema. 200ml.", price: 295.00, image: "", cat: "cica" },
+  { id: 1041, name: "Cica Recovery Ultra Healing Toner", shortDesc: "Calms itch, redness and irritation while deeply hydrating. The ideal soothing step after facials or for sensitive, reactive skin. 200ml.", price: 310.00, image: "", cat: "cica" },
+  { id: 1042, name: "Cica Recovery Gentle Serum", shortDesc: "A lightweight water-gel serum that locks in moisture, accelerates repair and supports rapid healing for a smoother complexion. 50ml.", price: 270.00, image: "", cat: "cica" },
+  { id: 1043, name: "Cica Recovery All Day Cream", shortDesc: "A rich, comforting moisturiser that hydrates, strengthens and soothes while repairing the skin barrier for lasting resilience. 100g.", price: 280.00, image: "", cat: "cica" },
+  { id: 1044, name: "Strengthen & Protect Probiotic Face Wash", shortDesc: "A gentle cleanser powered by probiotics that balance the skin's microbiome, calm inflammation and strengthen barrier function. 100ml.", price: 195.00, image: "", cat: "targeted" },
+  { id: 1045, name: "Strengthen & Protect Probiotic Toner", shortDesc: "Protects and reinforces the skin barrier while restoring balance and resilience, leaving skin prepped, hydrated and naturally radiant. 120ml.", price: 210.00, image: "", cat: "targeted" },
+  { id: 1046, name: "Strengthen & Protect Probiotic Cream", shortDesc: "A day-and-night essential that restores the skin barrier, balances the complexion and locks in lasting hydration. 50g.", price: 195.00, image: "", cat: "targeted" },
+  { id: 1047, name: "Clear & Prevent Anti-Acne Face Wash", shortDesc: "Powered by 2% salicylic acid and soothing botanical extracts to deeply cleanse, unclog pores and target blemishes, helping prevent future breakouts. 120ml.", price: 195.00, image: "", cat: "targeted" },
+  { id: 1048, name: "Clear & Prevent Anti-Acne Toner", shortDesc: "Clears existing breakouts while preventing new ones, refining pores and balancing the skin. Use once or twice daily depending on tolerance. 120ml.", price: 210.00, image: "", cat: "targeted" },
+  { id: 1049, name: "Clear & Prevent Anti-Acne Cream", shortDesc: "A fast-acting spot treatment that dries out blemishes while calming irritation, for clearer, healthier-looking skin. 50g.", price: 195.00, image: "", cat: "targeted" },
+  { id: 1050, name: "Mela Defense Serum", shortDesc: "A brightening formula with tranexamic acid and niacinamide that fades pigmentation, dark spots and post-acne scars. Suits use before and after chemical or Green Sea peels. 30ml.", price: 320.00, image: "", cat: "targeted" },
+  { id: 1051, name: "Mela Defense Cream", shortDesc: "5% tranexamic acid visibly reduces dark spots and pigmentation while 3% RiFerm-NPG boosts firmness, hydration and elasticity. 50g.", price: 320.00, image: "", cat: "targeted" },
+  { id: 1052, name: "The Face Lift Serum", shortDesc: "Delivers multiple forms of collagen, including collagen fibres, to smooth wrinkles, reduce fine lines and combat sagging for firmer, visibly lifted skin. 50ml.", price: 310.00, image: "", cat: "targeted" },
+  { id: 1053, name: "The Neck Lift Cream", shortDesc: "Absorbable micro-collagen in a thread-like texture targets the neck and decolletage, firming, tightening and smoothing signs of aging. 50g.", price: 275.00, image: "", cat: "targeted" },
+  { id: 1054, name: "Active-31 Revitalizing Eye Cream", shortDesc: "An intensive eye treatment with 31 actives including ten peptides, six types of collagen and three molecular hyaluronic acids. Targets under-eye bags, dark circles and fine lines. 15g.", price: 215.00, image: "", cat: "targeted" },
+  { id: 1055, name: "Cica Sheet Mask", shortDesc: "Calms redness, irritation and sensitivity while supporting recovery for skin that is sunburned, post-treatment or reactive. 30 sheets.", price: 380.00, image: "", cat: "sheet" },
+  { id: 1056, name: "Retinol Sheet Mask", shortDesc: "Pairs gentle retinol with hyaluronic acid and soothing botanicals to smooth fine lines and lift away dead skin cells without irritation. 30 sheets.", price: 380.00, image: "", cat: "sheet" },
+  { id: 1057, name: "Glycolic Acid Sheet Mask", shortDesc: "Brings the best known AHA into a simple home-care treatment, revitalising dull skin, boosting radiance and smoothing texture. 30 sheets.", price: 380.00, image: "", cat: "sheet" },
+  { id: 1058, name: "Salicylic Acid Sheet Mask", shortDesc: "A breakout-fighting essential that exfoliates, unclogs pores and targets acne-causing bacteria while keeping skin calm and balanced. 30 sheets.", price: 380.00, image: "", cat: "sheet" },
+  { id: 1059, name: "Tranexamic Acid + Arbutin Sheet Mask", shortDesc: "Combines brightening and lightening actives with hydrating botanicals to even skin tone and restore a radiant glow. 30 sheets.", price: 380.00, image: "", cat: "sheet" },
+  { id: 1060, name: "Pocket Filler Lip Plumping Gloss - Clear", shortDesc: "A plumping gloss that hydrates and smooths the lips while adding volume and shine. 7ml.", price: 80.00, image: "", cat: "lip" },
+  { id: 1061, name: "Pocket Filler Lip Plumping Gloss - Pink", shortDesc: "A plumping gloss in a soft pink tint that hydrates and smooths the lips while adding volume and shine. 7ml.", price: 80.00, image: "", cat: "lip" },
+  { id: 1062, name: "Pocket Filler Lip Plumping Gloss - Rouge", shortDesc: "A plumping gloss in a rich rouge tint that hydrates and smooths the lips while adding volume and shine. 7ml.", price: 80.00, image: "", cat: "lip" },
+  { id: 1063, name: "Hypochlorous Acid Mist", shortDesc: "A gentle purifying mist that calms and cleanses post-treatment skin, helping reduce bacteria and soothe irritation. 120ml.", price: 275.00, image: "", cat: "lip" },
+  { id: 1064, name: "SAMPLE SIZE - All Day Glow Gel Cleanser (Pack of 10)", shortDesc: "Ten sample-size sachets of the All Day Glow Gel Cleanser, for client trials and retail add-ons. Sold in packs of 10.", price: 180.00, image: "", cat: "samples" },
+  { id: 1065, name: "SAMPLE SIZE - All Day Glow Quenching Toner (Pack of 10)", shortDesc: "Ten sample-size sachets of the All Day Glow Quenching Toner, for client trials and retail add-ons. Sold in packs of 10.", price: 180.00, image: "", cat: "samples" },
+  { id: 1066, name: "SAMPLE SIZE - All Day Glow Vitamin Serum (Pack of 10)", shortDesc: "Ten sample-size sachets of the All Day Glow Vitamin Serum, for client trials and retail add-ons. Sold in packs of 10.", price: 180.00, image: "", cat: "samples" },
+  { id: 1067, name: "SAMPLE SIZE - All Day Glow Aqua Cream (Pack of 10)", shortDesc: "Ten sample-size sachets of the All Day Glow Aqua Cream, for client trials and retail add-ons. Sold in packs of 10.", price: 180.00, image: "", cat: "samples" },
+  { id: 1068, name: "SAMPLE SIZE - All Day Glow Sunblocker (Pack of 10)", shortDesc: "Ten sample-size sachets of the All Day Glow Sunblocker, for client trials and retail add-ons. Sold in packs of 10.", price: 180.00, image: "", cat: "samples" },
+  { id: 1069, name: "SAMPLE SIZE - Clear & Prevent Anti-Acne Wash (Pack of 10)", shortDesc: "Ten sample-size sachets of the Clear & Prevent Anti-Acne Wash, for client trials and retail add-ons. Sold in packs of 10.", price: 180.00, image: "", cat: "samples" },
+  { id: 1070, name: "SAMPLE SIZE - Clear & Prevent Anti-Acne Toner (Pack of 10)", shortDesc: "Ten sample-size sachets of the Clear & Prevent Anti-Acne Toner, for client trials and retail add-ons. Sold in packs of 10.", price: 180.00, image: "", cat: "samples" },
+  { id: 1071, name: "SAMPLE SIZE - Clear & Prevent Anti-Acne Cream (Pack of 10)", shortDesc: "Ten sample-size sachets of the Clear & Prevent Anti-Acne Cream, for client trials and retail add-ons. Sold in packs of 10.", price: 180.00, image: "", cat: "samples" },
+  { id: 1072, name: "SAMPLE SIZE - Mela Defense Serum (Pack of 10)", shortDesc: "Ten sample-size sachets of the Mela Defense Serum, for client trials and retail add-ons. Sold in packs of 10.", price: 180.00, image: "", cat: "samples" },
+  { id: 1073, name: "SAMPLE SIZE - Mela Defense Cream (Pack of 10)", shortDesc: "Ten sample-size sachets of the Mela Defense Cream, for client trials and retail add-ons. Sold in packs of 10.", price: 180.00, image: "", cat: "samples" },
+  { id: 1074, name: "SAMPLE SIZE - Strengthen & Protect Probiotic Wash (Pack of 10)", shortDesc: "Ten sample-size sachets of the Strengthen & Protect Probiotic Wash, for client trials and retail add-ons. Sold in packs of 10.", price: 180.00, image: "", cat: "samples" },
+  { id: 1075, name: "SAMPLE SIZE - Strengthen & Protect Probiotic Toner (Pack of 10)", shortDesc: "Ten sample-size sachets of the Strengthen & Protect Probiotic Toner, for client trials and retail add-ons. Sold in packs of 10.", price: 180.00, image: "", cat: "samples" },
+  { id: 1076, name: "SAMPLE SIZE - Strengthen & Protect Probiotic Cream (Pack of 10)", shortDesc: "Ten sample-size sachets of the Strengthen & Protect Probiotic Cream, for client trials and retail add-ons. Sold in packs of 10.", price: 180.00, image: "", cat: "samples" },
+];
+
+/* Line-art icons in the site's own stroke language — the professional
+   storefronts carry no emoji. */
+const PRO_ICON_LIST = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>`;
+const PRO_ICON_BAG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>`;
+const PRO_ICON_BOTTLE = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 2h4v3.2l1.6 1.9A3 3 0 0 1 16.3 9v11a2 2 0 0 1-2 2H9.7a2 2 0 0 1-2-2V9a3 3 0 0 1 .7-1.9L10 5.2z"/><line x1="7.7" y1="13" x2="16.3" y2="13"/></svg>`;
+
+function initProStore(cfg) {
+  const grid = document.getElementById(cfg.gridId);
+  if (!grid) return;
+
+  const PRO_PRODUCTS = cfg.products;
+  const $id = k => document.getElementById(cfg.ids[k]);
+
+  if (!PRO_PRODUCTS.length) {
+    grid.innerHTML = `
+      <div class="pro-empty-state">
+        <div class="pro-empty-icon">${PRO_ICON_LIST}</div>
+        <h3>${safe(cfg.emptyTitle)}</h3>
+        <p>${safe(cfg.emptyBody)}</p>
+        <a href="contact.html" class="btn btn-primary">Request the Price List</a>
+      </div>`;
+    const topbar = grid.previousElementSibling;
+    if (topbar && topbar.classList.contains('shop-topbar')) topbar.style.display = 'none';
+    return;
+  }
 
   grid.innerHTML = PRO_PRODUCTS.map(p => `
-    <div class="pro-product-card">
-      <div class="pro-product-img">${p.image ? `<img src="products-pro/${p.image}" alt="${safe(p.name)}" loading="lazy"/>` : `<div class="pro-product-img-fallback">🧴</div>`}</div>
+    <div class="pro-product-card" data-cat="${p.cat || ''}">
+      <div class="pro-product-img">${p.image ? `<img src="${cfg.imageDir}/${p.image}" alt="${safe(p.name)}" loading="lazy"/>` : `<div class="pro-product-img-fallback">${PRO_ICON_BOTTLE}</div>`}</div>
       <div class="pro-product-body">
         <h3>${safe(p.name)}</h3>
         <p>${safe(p.shortDesc)}</p>
@@ -2004,19 +2123,35 @@ function initProShop() {
       </div>
     </div>`).join('');
 
-  let proCart = JSON.parse(localStorage.getItem('lunas_pro_cart') || '[]');
-  function saveProCart() { localStorage.setItem('lunas_pro_cart', JSON.stringify(proCart)); }
+  /* Category filter. Driven entirely by data attributes, so a storefront opts in
+     just by adding a filter bar with the matching id — no extra code per shop. */
+  const filterWrap = cfg.filterId ? document.getElementById(cfg.filterId) : null;
+  if (filterWrap) {
+    filterWrap.addEventListener('click', e => {
+      const btn = e.target.closest('[data-pro-cat]');
+      if (!btn) return;
+      filterWrap.querySelectorAll('.filter-tab').forEach(t => t.classList.remove('active'));
+      btn.classList.add('active');
+      const want = btn.dataset.proCat;
+      grid.querySelectorAll('.pro-product-card').forEach(card => {
+        card.style.display = (want === 'all' || card.dataset.cat === want) ? '' : 'none';
+      });
+    });
+  }
+
+  let proCart = JSON.parse(localStorage.getItem(cfg.storageKey) || '[]');
+  function saveProCart() { localStorage.setItem(cfg.storageKey, JSON.stringify(proCart)); }
   function proCartSubtotal() { return proCart.reduce((s, i) => s + i.price * i.qty, 0); }
 
   function renderProCart() {
-    const itemsWrap = document.getElementById('proCartItems');
-    const subtotalEl = document.getElementById('proCartSubtotal');
-    const countEl = document.getElementById('proCartCount');
+    const itemsWrap = $id('items');
+    const subtotalEl = $id('subtotal');
+    const countEl = $id('count');
     const totalQty = proCart.reduce((s, i) => s + i.qty, 0);
     if (countEl) { countEl.textContent = totalQty; countEl.style.display = totalQty ? '' : 'none'; }
     if (!itemsWrap) return;
     if (!proCart.length) {
-      itemsWrap.innerHTML = '<div class="cart-empty-msg"><div class="cart-empty-icon">🧴</div><p>Your cart is empty.</p></div>';
+      itemsWrap.innerHTML = '<div class="cart-empty-msg"><div class="cart-empty-icon">' + PRO_ICON_BAG + '</div><p>Your cart is empty.</p></div>';
       if (subtotalEl) subtotalEl.textContent = 'TTD 0.00';
       return;
     }
@@ -2046,7 +2181,7 @@ function initProShop() {
     saveProCart(); renderProCart(); openProCart();
   });
 
-  document.getElementById('proCartItems')?.addEventListener('click', e => {
+  $id('items')?.addEventListener('click', e => {
     const qtyBtn = e.target.closest('[data-qty-change]');
     const rmBtn  = e.target.closest('[data-remove]');
     if (qtyBtn) {
@@ -2062,22 +2197,22 @@ function initProShop() {
   });
 
   function openProCart() {
-    document.getElementById('proCartSidebar')?.classList.add('open');
-    document.getElementById('proCartOverlay')?.classList.add('open');
+    $id('sidebar')?.classList.add('open');
+    $id('overlay')?.classList.add('open');
     lockScroll();
   }
   function closeProCart() {
-    document.getElementById('proCartSidebar')?.classList.remove('open');
-    document.getElementById('proCartOverlay')?.classList.remove('open');
+    $id('sidebar')?.classList.remove('open');
+    $id('overlay')?.classList.remove('open');
     unlockScroll();
   }
-  document.getElementById('openProCartBtn')?.addEventListener('click', openProCart);
-  document.getElementById('proCartCloseBtn')?.addEventListener('click', closeProCart);
-  document.getElementById('proCartOverlay')?.addEventListener('click', closeProCart);
+  $id('openCart')?.addEventListener('click', openProCart);
+  $id('closeCart')?.addEventListener('click', closeProCart);
+  $id('overlay')?.addEventListener('click', closeProCart);
 
   /* ── Checkout modal ── */
-  const checkoutModal = document.getElementById('proCheckoutModal');
-  const checkoutForm  = document.getElementById('proCheckoutForm');
+  const checkoutModal = $id('modal');
+  const checkoutForm  = $id('form');
   const islandSelect  = document.getElementById('pcIsland');
   const addressWrap   = document.getElementById('pcAddressWrap');
   const islandWrap    = document.getElementById('pcIslandWrap');
@@ -2110,14 +2245,19 @@ function initProShop() {
     updateCheckoutTotals();
   }
 
-  document.getElementById('openProCheckoutBtn')?.addEventListener('click', () => {
+  $id('openCheckout')?.addEventListener('click', () => {
     if (!proCart.length) { alert('Your cart is empty!'); return; }
     toggleDeliveryFields();
     checkoutModal?.classList.add('open');
   });
-  document.getElementById('proCheckoutModalClose')?.addEventListener('click', () => {
+  $id('modalClose')?.addEventListener('click', () => {
     checkoutModal?.classList.remove('open');
   });
+  if (cfg.ids.cancel) {
+    document.getElementById(cfg.ids.cancel)?.addEventListener('click', () => {
+      checkoutModal?.classList.remove('open');
+    });
+  }
   document.querySelectorAll('input[name="pcDelivery"]').forEach(r => r.addEventListener('change', toggleDeliveryFields));
   islandSelect?.addEventListener('change', updateCheckoutTotals);
 
@@ -2157,6 +2297,7 @@ function initProShop() {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
+            brand: cfg.brand,
             name: pcName, email: pcEmail, phone: pcPhone,
             deliveryMethod, island, address: pcAddress,
             items: proCart.map(i => ({ id: i.id, name: i.name, qty: i.qty })),
@@ -2171,7 +2312,7 @@ function initProShop() {
       if (!order) {
         alert(orderErr);
         submitBtn.disabled = false;
-        submitBtn.textContent = 'Send Order ✉️';
+        submitBtn.textContent = 'Send Order';
         return;   // form intentionally NOT reset, so they can retry
       }
 
@@ -2181,20 +2322,56 @@ function initProShop() {
       proCart = []; saveProCart(); renderProCart();
       checkoutModal?.classList.remove('open');
       closeProCart();
-      const toast = document.getElementById('proOrderSuccess');
+      const toast = $id('success');
       if (toast) { toast.style.display = 'block'; setTimeout(() => toast.style.display = 'none', 7000); }
     } catch (err) {
       console.error('Pro order failed:', err);
       alert('Something went wrong sending your order. Please try again or contact us directly.');
     }
     submitBtn.disabled = false;
-    submitBtn.textContent = 'Send Order ✉️';
+    submitBtn.textContent = 'Send Order';
     e.target.reset();
   });
 
   renderProCart();
 }
-initProShop();
+
+initProStore({
+  gridId: 'proProductGrid',
+  products: BUSHBALM_PRODUCTS,
+  storageKey: 'lunas_pro_cart',
+  brand: 'bushbalm',
+  imageDir: 'products-pro',
+  emptyTitle: 'Price list on request',
+  emptyBody: "Our Bushbalm wholesale list isn't showing right now. Get in touch and we'll send it over.",
+  ids: {
+    items: 'proCartItems', subtotal: 'proCartSubtotal', count: 'proCartCount',
+    sidebar: 'proCartSidebar', overlay: 'proCartOverlay',
+    openCart: 'openProCartBtn', closeCart: 'proCartCloseBtn',
+    openCheckout: 'openProCheckoutBtn', modal: 'proCheckoutModal',
+    form: 'proCheckoutForm', modalClose: 'proCheckoutModalClose',
+    success: 'proOrderSuccess',
+  },
+});
+
+initProStore({
+  gridId: 'krxProductGrid',
+  filterId: 'krxFilters',
+  products: KRX_PRODUCTS,
+  storageKey: 'lunas_krx_cart',
+  brand: 'krx',
+  imageDir: 'products-krx',
+  emptyTitle: 'KRX pro price list coming soon',
+  emptyBody: 'We are finalising the KRX Aesthetics wholesale list. Licensed estheticians, spas and salons can request it now and we will send it the moment it is ready.',
+  ids: {
+    items: 'krxCartItems', subtotal: 'krxCartSubtotal', count: 'krxCartCount',
+    sidebar: 'krxCartSidebar', overlay: 'krxCartOverlay',
+    openCart: 'openKrxCartBtn', closeCart: 'krxCartCloseBtn',
+    openCheckout: 'openKrxCheckoutBtn', modal: 'krxCheckoutModal',
+    form: 'krxCheckoutForm', modalClose: 'krxCheckoutModalClose',
+    cancel: 'krxCheckoutCancel', success: 'krxOrderSuccess',
+  },
+});
 
 /* ── Contact Form ── */
 const contactForm = document.getElementById('contactForm');
@@ -2211,7 +2388,7 @@ if (contactForm) {
       if (ok) { ok.style.display = 'block'; setTimeout(() => ok.style.display = 'none', 6000); }
       contactForm.reset();
       submitBtn.disabled = false;
-      submitBtn.textContent = 'Send Message ✉️';
+      submitBtn.textContent = 'Send Message';
       return;
     }
 
@@ -2220,15 +2397,15 @@ if (contactForm) {
     const cPhone   = (fd.get('phone')   || '').trim();
     const cEmail   = (fd.get('email')   || '').trim();
     const cMessage = (fd.get('message') || '').trim();
-    if (!cName)  { submitBtn.disabled = false; submitBtn.textContent = 'Send Message ✉️'; alert('Please enter your name.'); return; }
-    if (!cPhone) { submitBtn.disabled = false; submitBtn.textContent = 'Send Message ✉️'; alert('Please enter your phone number.'); return; }
+    if (!cName)  { submitBtn.disabled = false; submitBtn.textContent = 'Send Message'; alert('Please enter your name.'); return; }
+    if (!cPhone) { submitBtn.disabled = false; submitBtn.textContent = 'Send Message'; alert('Please enter your phone number.'); return; }
     if (!/^[0-9+\-()\s]{7,30}$/.test(cPhone)) {
-      submitBtn.disabled = false; submitBtn.textContent = 'Send Message ✉️';
+      submitBtn.disabled = false; submitBtn.textContent = 'Send Message';
       alert('Please enter a valid phone number (digits, spaces, dashes, parentheses and + are allowed).');
       return;
     }
     if (cEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cEmail)) {
-      submitBtn.disabled = false; submitBtn.textContent = 'Send Message ✉️';
+      submitBtn.disabled = false; submitBtn.textContent = 'Send Message';
       alert('Please enter a valid email address.');
       return;
     }
@@ -2290,7 +2467,7 @@ if (contactForm) {
     } else if (ok) { ok.style.display = 'block'; setTimeout(() => ok.style.display = 'none', 6000); }
     contactForm.reset();
     submitBtn.disabled = false;
-    submitBtn.textContent = 'Send Message ✉️';
+    submitBtn.textContent = 'Send Message';
   });
 }
 

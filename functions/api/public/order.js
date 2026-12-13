@@ -17,6 +17,14 @@ const SHOP_CLOSED_MESSAGE =
 const SHIP_TRINIDAD = 50;
 const SHIP_TOBAGO = 70;
 
+// Invoice prefix per storefront. The order counter is deliberately SHARED, so
+// two brands can never be issued the same invoice number. Anything the browser
+// sends that is not listed here falls back to bushbalm.
+const BRAND_PREFIX = {
+  bushbalm: 'INV-LEABUSH',
+  krx: 'INV-LEAKRX',
+};
+
 export async function onRequestPost({ request, env }) {
   if (SHOP_CLOSED) return json({ ok: false, closed: true, error: SHOP_CLOSED_MESSAGE }, 503);
   if (rateLimited(request, 'order', 6)) return bad('Too many requests. Please wait a few minutes and try again.', 429);
@@ -30,6 +38,7 @@ export async function onRequestPost({ request, env }) {
   const deliveryMethod = body.deliveryMethod === 'delivery' ? 'delivery' : 'pickup';
   const island = body.island === 'tobago' ? 'tobago' : 'trinidad';
   const address = clean(body.address, 500);
+  const brand = Object.prototype.hasOwnProperty.call(BRAND_PREFIX, body.brand) ? body.brand : 'bushbalm';
 
   if (!name) return bad('Please enter your name.');
   if (!isPhone(phone)) return bad('Please enter a valid phone number.');
@@ -80,7 +89,8 @@ export async function onRequestPost({ request, env }) {
 
   const order = {
     id: Date.now(),
-    invoiceId: 'INV-LEABUSH' + String(invoiceNo).padStart(6, '0'),
+    invoiceId: BRAND_PREFIX[brand] + String(invoiceNo).padStart(6, '0'),
+    brand,
     name, email, phone,
     deliveryMethod,
     island: deliveryMethod === 'delivery' ? island : null,
