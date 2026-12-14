@@ -9,7 +9,10 @@ export const FB_PROJECT_DEFAULT = 'lunas-2305d';
 
 // The only documents a signed-out visitor may read. Everything else -
 // bookings, clients, course_enrollments, pro_orders, inventory - is admin only.
-export const PUBLIC_KEYS = ['services', 'specials', 'courses', 'blocked_dates'];
+// pro_stock is public on purpose: the storefront shows live availability to
+// shoppers. It holds unit counts only - no customer data. Writing it still
+// requires an admin session, enforced in api/data.js.
+export const PUBLIC_KEYS = ['services', 'specials', 'courses', 'blocked_dates', 'pro_stock'];
 
 // Documents whose contents are irreplaceable; a write that shrinks one of these
 // dramatically is refused as a safety net against the 2026-08-30 wipe class of bug.

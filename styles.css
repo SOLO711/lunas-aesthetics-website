@@ -1427,6 +1427,14 @@ p { margin-bottom: 1rem; }
    the right. Without this the cart drops to its own line, left-aligned. */
 .shop-topbar .filter-tabs { flex: 1 1 auto; min-width: 0; }
 .shop-topbar .filter-tabs + .cart-btn { margin-left: auto; flex: 0 0 auto; }
+/* Live stock badges on the professional storefronts. */
+.pro-stock { display: block; margin-top: 4px; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.02em; text-transform: uppercase; }
+.pro-stock-ok  { color: #0F7B4F; }
+.pro-stock-low { color: #B45309; }
+.pro-stock-out { color: #B91C1C; }
+.pro-product-card.is-out .pro-product-img { opacity: 0.45; filter: grayscale(1); }
+.pro-product-card.is-out .btn-add-pro-cart { background: #E5E7EB; color: #6B7280; border-color: #E5E7EB; cursor: not-allowed; }
+.pro-product-card.is-out .btn-add-pro-cart:hover { background: #E5E7EB; color: #6B7280; }
 .cart-btn {
   display: flex; align-items: center; gap: 0.5rem;
   padding: 10px 20px; border-radius: 2px;

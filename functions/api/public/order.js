@@ -68,11 +68,72 @@ export async function onRequestPost({ request, env }) {
   const shipping = deliveryMethod === 'delivery' ? (island === 'tobago' ? SHIP_TOBAGO : SHIP_TRINIDAD) : 0;
   const total = subtotal + shipping;
 
+  // Reserve stock FIRST, before an invoice number is burned or an order saved.
+  // The check and the decrement happen inside ONE fsMutate callback, which
+  // re-runs on a write conflict, so two shoppers racing for the last unit can
+  // never both pass the check. A product with no entry in levels is untracked
+  // and sells without limit, which is what keeps the shop working for every
+  // product Chel-C has not counted yet.
+  let shortfall = null;
+  const reserved = await fsMutate(env, 'pro_stock', st => {
+    shortfall = null; // fsMutate retries - never carry a stale verdict forward
+    if (!st || typeof st !== 'object' || Array.isArray(st)) {
+      // Malformed document. Fail OPEN: refusing every sale would be worse than
+      // not enforcing stock, and this is our own document, not user input.
+      console.error('[stock] pro_stock is malformed - selling without limits');
+      return false;
+    }
+    if (!st.levels || typeof st.levels !== 'object') st.levels = {};
+    const levels = st.levels;
+
+    for (const it of items) {
+      const have = levels[String(it.id)];
+      if (have === undefined || have === null) continue; // untracked
+      const n = Number(have);
+      if (!Number.isFinite(n) || n < it.qty) {
+        shortfall = (Number.isFinite(n) && n > 0)
+          ? `Only ${n} left of "${it.name}" - please lower the quantity.`
+          : `"${it.name}" has just sold out.`;
+        return false;
+      }
+    }
+    for (const it of items) {
+      const k = String(it.id);
+      if (levels[k] !== undefined && levels[k] !== null) levels[k] = Number(levels[k]) - it.qty;
+    }
+    st.updated = new Date().toISOString();
+  }, { emptyValue: { levels: {}, lowAt: 5 } });
+
+  if (shortfall) return bad(shortfall + ' Nothing was ordered.', 409);
+  if (!reserved.ok) {
+    return json({ ok: false, error: "We couldn't check stock with our server - nothing was ordered. Please try again." }, 503);
+  }
+
+  // Hand the reserved units back if a later step fails, so a crash between here
+  // and the saved order cannot quietly eat stock that was never sold.
+  const releaseStock = async () => {
+    if (reserved.noop) return; // nothing was taken
+    await fsMutate(env, 'pro_stock', st => {
+      if (!st || typeof st !== 'object' || !st.levels) return false;
+      let touched = false;
+      for (const it of items) {
+        const k = String(it.id);
+        if (st.levels[k] !== undefined && st.levels[k] !== null) {
+          st.levels[k] = Number(st.levels[k]) + it.qty;
+          touched = true;
+        }
+      }
+      if (!touched) return false;
+      st.updated = new Date().toISOString();
+    });
+  };
+
   // Allocate the invoice number atomically - two simultaneous orders must never
   // be handed the same number.
   let invoiceNo = null;
   const counter = await fsMutate(env, 'pro_order_counter', () => false, { emptyValue: 0 });
   if (!counter.ok) {
+    await releaseStock();
     return json({ ok: false, error: "We couldn't reach our server to raise your invoice — nothing was ordered. Please try again." }, 503);
   }
   for (let attempt = 0; attempt < 4 && invoiceNo === null; attempt++) {
@@ -84,6 +145,7 @@ export async function onRequestPost({ request, env }) {
     else if (!w.conflict) break;
   }
   if (invoiceNo === null) {
+    await releaseStock();
     return json({ ok: false, error: "We couldn't reach our server to raise your invoice — nothing was ordered. Please try again." }, 503);
   }
 
@@ -102,8 +164,15 @@ export async function onRequestPost({ request, env }) {
 
   const res = await fsMutate(env, 'pro_orders', list => { list.push(order); });
   if (!res.ok) {
+    await releaseStock();
     return json({ ok: false, error: "We couldn't confirm your order with our server — nothing was saved. Please try again, or call 1(868) 463-9306." }, 503);
   }
 
-  return json({ ok: true, order });
+  // Hand back the levels that changed so the browser can show the new
+  // availability immediately instead of waiting for the next page load.
+  const stockAfter = {};
+  const lv = (reserved.value && reserved.value.levels) || {};
+  for (const it of items) if (lv[String(it.id)] !== undefined) stockAfter[it.id] = lv[String(it.id)];
+
+  return json({ ok: true, order, stock: stockAfter });
 }

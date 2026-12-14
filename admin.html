@@ -8,7 +8,7 @@
   <meta name="referrer" content="no-referrer"/>
   <meta name="robots" content="noindex, nofollow"/>
   <title>Admin | Luna's Esthetics</title>
-  <link rel="stylesheet" href="styles.css?v=32"/>
+  <link rel="stylesheet" href="styles.css?v=33"/>
 </head>
 <body class="admin-page">
 
@@ -51,6 +51,7 @@
     <button class="admin-nav-btn" data-panel="analytics"><span class="admin-nav-icon">📈</span>Analytics</button>
     <button class="admin-nav-btn" data-panel="course-enrollments"><span class="admin-nav-icon">🎓</span>Enrolments</button>
     <button class="admin-nav-btn" data-panel="pro-orders"><span class="admin-nav-icon">🧴</span>Pro Orders</button>
+    <button class="admin-nav-btn" data-panel="shop"><span class="admin-nav-icon">🏪</span>Shop &amp; Stock</button>
     <button class="admin-nav-btn" data-panel="specials"><span class="admin-nav-icon">🏷️</span>Specials</button>
     <button class="admin-nav-btn" data-panel="services-mgr"><span class="admin-nav-icon">💆</span>Services</button>
     <button class="admin-nav-btn" data-panel="courses-mgr"><span class="admin-nav-icon">🎓</span>Courses</button>
@@ -533,6 +534,147 @@
             </thead>
             <tbody id="inventoryBody">
               <tr><td colspan="8" style="text-align:center;padding:2rem;color:#9CA3AF;">No inventory yet. Add your first item above.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── Shop Analytics & Stock Panel ── -->
+    <div class="admin-panel" id="panel-shop">
+      <h2 class="admin-panel-title">🏪 Shop Analytics &amp; Stock</h2>
+
+      <div class="admin-toolbar" style="display:flex;gap:0.75rem;align-items:center;flex-wrap:wrap;margin-bottom:1.25rem;">
+        <label style="font-size:0.84rem;font-weight:700;color:var(--text-light);">Month</label>
+        <select class="admin-search-input" id="shMonth" style="min-width:170px;flex:0 0 auto;"></select>
+        <label style="font-size:0.84rem;font-weight:700;color:var(--text-light);margin-left:0.5rem;">Shop</label>
+        <select class="admin-search-input" id="shBrand" style="min-width:150px;flex:0 0 auto;">
+          <option value="all">Both shops</option>
+          <option value="krx">KRX Pro</option>
+          <option value="bushbalm">Bushbalm Pro</option>
+        </select>
+        <span style="flex:1;"></span>
+        <button class="btn-admin btn-admin-ghost" id="shExportBtn">⬇️ Export months CSV</button>
+      </div>
+
+      <div class="stats-row" style="margin-bottom:1.5rem;">
+        <div class="stat-card stat-card-highlight">
+          <div class="stat-emoji">💰</div>
+          <div class="stat-value" id="shRevenue">TTD 0</div>
+          <div class="stat-name" id="shRevenueLabel">Revenue this month</div>
+        </div>
+        <div class="stat-card stat-card-highlight">
+          <div class="stat-emoji">🧾</div>
+          <div class="stat-value" id="shOrders">0</div>
+          <div class="stat-name">Orders</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-emoji">📦</div>
+          <div class="stat-value" id="shUnits">0</div>
+          <div class="stat-name">Units sold</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-emoji">⭐</div>
+          <div class="stat-value" id="shBest" style="font-size:0.95rem;line-height:1.3;">—</div>
+          <div class="stat-name">Best seller</div>
+        </div>
+      </div>
+
+      <div class="admin-card" style="margin-bottom:1.5rem;">
+        <div class="admin-card-head">
+          <h3>Month by month</h3>
+          <span id="shMonthsNote" style="font-size:0.82rem;color:#9CA3AF;"></span>
+        </div>
+        <div class="admin-card-body">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Month</th><th>Orders</th><th>Units</th>
+                <th>Product revenue</th><th>Shipping</th><th>Total</th><th>Cancelled</th>
+              </tr>
+            </thead>
+            <tbody id="shMonthsBody">
+              <tr><td colspan="7" style="text-align:center;padding:2rem;color:#9CA3AF;">No shop orders yet.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="admin-card" style="margin-bottom:1.5rem;">
+        <div class="admin-card-head">
+          <h3>Best sellers — <span id="shTopMonthLabel">this month</span></h3>
+        </div>
+        <div class="admin-card-body">
+          <table class="data-table">
+            <thead><tr><th>#</th><th>Product</th><th>Units</th><th>Revenue</th><th>In stock now</th></tr></thead>
+            <tbody id="shTopBody">
+              <tr><td colspan="5" style="text-align:center;padding:2rem;color:#9CA3AF;">Nothing sold in this month.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="stats-row" style="margin-bottom:1.25rem;">
+        <div class="stat-card">
+          <div class="stat-emoji">🗂️</div>
+          <div class="stat-value" id="shTracked">0</div>
+          <div class="stat-name">Products counted</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-emoji">🔢</div>
+          <div class="stat-value" id="shUnitsHeld">0</div>
+          <div class="stat-name">Units on the shelf</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-emoji">⚠️</div>
+          <div class="stat-value" id="shLow">0</div>
+          <div class="stat-name">Running low</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-emoji">🚫</div>
+          <div class="stat-value" id="shOut">0</div>
+          <div class="stat-name">Out of stock</div>
+        </div>
+      </div>
+
+      <div class="admin-card">
+        <div class="admin-card-head">
+          <h3>Stock levels</h3>
+          <span id="shStockNote" style="font-size:0.82rem;color:#9CA3AF;"></span>
+        </div>
+        <div class="admin-card-body">
+          <p style="font-size:0.86rem;color:var(--text-light);margin:0 0 1rem;line-height:1.6;">
+            Type how many units you have of each product and press <strong>Save stock</strong>.
+            Shoppers see the number live on the website, and a product drops to
+            <strong>Out of stock</strong> on its own once it reaches zero.
+            <strong>Leave a box empty to not track that product</strong> — it will keep selling with no limit.
+          </p>
+          <div style="display:flex;gap:0.75rem;align-items:center;flex-wrap:wrap;margin-bottom:1rem;">
+            <input type="text" class="admin-search-input" id="shStockSearch" placeholder="Search products…" style="flex:1;min-width:180px;"/>
+            <select class="admin-search-input" id="shStockBrand" style="min-width:150px;flex:0 0 auto;">
+              <option value="all">Both shops</option>
+              <option value="krx">KRX Pro</option>
+              <option value="bushbalm">Bushbalm Pro</option>
+            </select>
+            <select class="admin-search-input" id="shStockFilter" style="min-width:150px;flex:0 0 auto;">
+              <option value="all">All products</option>
+              <option value="tracked">Counted only</option>
+              <option value="untracked">Not counted</option>
+              <option value="low">Running low</option>
+              <option value="out">Out of stock</option>
+            </select>
+            <label style="font-size:0.84rem;font-weight:700;color:var(--text-light);">Low at</label>
+            <input type="number" min="0" max="999" class="admin-search-input" id="shLowAt" style="width:90px;flex:0 0 auto;"/>
+          </div>
+          <div id="shSaveBar" style="display:none;position:sticky;top:0;z-index:5;background:#FEF3C7;border:1px solid #FCD34D;border-radius:6px;padding:0.7rem 1rem;margin-bottom:1rem;align-items:center;gap:1rem;">
+            <span id="shDirtyNote" style="font-size:0.86rem;font-weight:700;color:#92400E;flex:1;"></span>
+            <button class="btn-admin btn-admin-ghost" id="shRevertBtn">Discard</button>
+            <button class="btn-admin btn-admin-pink" id="shSaveBtn">Save stock</button>
+          </div>
+          <table class="data-table">
+            <thead><tr><th>Product</th><th>Shop</th><th>Price</th><th>Units in stock</th><th>Status</th></tr></thead>
+            <tbody id="shStockBody">
+              <tr><td colspan="5" style="text-align:center;padding:2rem;color:#9CA3AF;">Loading…</td></tr>
             </tbody>
           </table>
         </div>
@@ -1120,6 +1262,6 @@
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
-<script src="script.js?v=48"></script>
+<script src="script.js?v=49"></script>
 </body>
 </html>

@@ -479,7 +479,7 @@ const _API = '/api';
 // Keys a signed-out visitor is allowed to read. Everything else needs an admin
 // session and will come back 401 - which _fsRead reports as a failure, so the
 // fail-closed callers behave correctly instead of assuming "no data".
-const _PUBLIC_KEYS = ['services', 'specials', 'courses', 'blocked_dates'];
+const _PUBLIC_KEYS = ['services', 'specials', 'courses', 'blocked_dates', 'pro_stock'];
 
 let _syncReady = false;
 const _syncCallbacks = [];
@@ -626,7 +626,8 @@ async function _syncKeys(keys) {
 
 async function _syncAllAdminData() {
   await _syncKeys(['services', 'specials', 'courses', 'bookings', 'clients', 'inventory',
-    'blocked_dates', 'manual_events', 'course_enrollments', 'pro_orders', 'pro_order_counter']);
+    'blocked_dates', 'manual_events', 'course_enrollments', 'pro_orders', 'pro_order_counter',
+    'pro_stock']);
 }
 
 (async function _syncOnLoad() {
@@ -688,6 +689,33 @@ function minBookableDate() {
 const SAME_DAY_MSG = 'Same-day bookings aren\'t available online — please choose a date from tomorrow onwards, or call us on 1(868) 463-9306.';
 
 /* ── Professional Orders helpers ── */
+/* ── Professional shop stock ──────────────────────────────────────────────
+   pro_stock = { levels: { "<productId>": units }, lowAt: 5 }
+   A product with NO entry in levels is untracked and sells without limit.
+   That default is deliberate: the moment this shipped, nothing had been
+   counted, and the shop had to keep working. Chel-C opts a product in simply
+   by typing a number for it. The server enforces the real limit - this copy
+   only decides what the shopper is shown. */
+function getProStock() {
+  const fallback = { levels: {}, lowAt: 5 };
+  try {
+    const s = JSON.parse(localStorage.getItem('lunas_pro_stock') || 'null');
+    if (!s || typeof s !== 'object' || Array.isArray(s)) return fallback;
+    const lowAt = Number(s.lowAt);
+    return {
+      levels: (s.levels && typeof s.levels === 'object' && !Array.isArray(s.levels)) ? s.levels : {},
+      lowAt: Number.isFinite(lowAt) && lowAt >= 0 ? lowAt : 5,
+    };
+  } catch (e) { return fallback; }
+}
+// null means "not tracked", which is NOT the same as zero.
+function proStockLevel(id, stock) {
+  const v = (stock || getProStock()).levels[String(id)];
+  if (v === undefined || v === null) return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? Math.max(0, Math.floor(n)) : null;
+}
+
 function getProOrders() {
   try { return JSON.parse(localStorage.getItem('lunas_pro_orders') || '[]'); }
   catch(e) { return []; }
@@ -2110,18 +2138,46 @@ function initProStore(cfg) {
     return;
   }
 
-  grid.innerHTML = PRO_PRODUCTS.map(p => `
-    <div class="pro-product-card" data-cat="${p.cat || ''}">
+  let activeCat = 'all';
+
+  function stockBadge(n, lowAt) {
+    if (n === null) return '';                       // untracked - say nothing
+    if (n <= 0)      return '<span class="pro-stock pro-stock-out">Out of stock</span>';
+    if (n <= lowAt)  return `<span class="pro-stock pro-stock-low">Only ${n} left</span>`;
+    return `<span class="pro-stock pro-stock-ok">${n} in stock</span>`;
+  }
+
+  function renderProGrid() {
+    const stock = getProStock();
+    grid.innerHTML = PRO_PRODUCTS.map(p => {
+      const n = proStockLevel(p.id, stock);
+      const out = n !== null && n <= 0;
+      return `
+    <div class="pro-product-card${out ? ' is-out' : ''}" data-cat="${p.cat || ''}">
       <div class="pro-product-img">${p.image ? `<img src="${cfg.imageDir}/${p.image}" alt="${safe(p.name)}" loading="lazy"/>` : `<div class="pro-product-img-fallback">${PRO_ICON_BOTTLE}</div>`}</div>
       <div class="pro-product-body">
         <h3>${safe(p.name)}</h3>
         <p>${safe(p.shortDesc)}</p>
       </div>
       <div class="pro-product-footer">
-        <div class="pro-product-price">TTD ${p.price.toFixed(2)}</div>
-        <button class="btn-add-pro-cart" data-id="${p.id}">Add to Cart</button>
+        <div class="pro-product-price">TTD ${p.price.toFixed(2)}${stockBadge(n, stock.lowAt)}</div>
+        <button class="btn-add-pro-cart" data-id="${p.id}"${out ? ' disabled' : ''}>${out ? 'Out of Stock' : 'Add to Cart'}</button>
       </div>
-    </div>`).join('');
+    </div>`;
+    }).join('');
+    applyCatFilter();
+  }
+
+  function applyCatFilter() {
+    grid.querySelectorAll('.pro-product-card').forEach(card => {
+      card.style.display = (activeCat === 'all' || card.dataset.cat === activeCat) ? '' : 'none';
+    });
+  }
+
+  renderProGrid();
+  // pro_stock is a public document, so this repaint also runs for signed-out
+  // shoppers once the first sync lands.
+  onSyncReady(renderProGrid);
 
   /* Category filter. Driven entirely by data attributes, so a storefront opts in
      just by adding a filter bar with the matching id — no extra code per shop. */
@@ -2132,10 +2188,8 @@ function initProStore(cfg) {
       if (!btn) return;
       filterWrap.querySelectorAll('.filter-tab').forEach(t => t.classList.remove('active'));
       btn.classList.add('active');
-      const want = btn.dataset.proCat;
-      grid.querySelectorAll('.pro-product-card').forEach(card => {
-        card.style.display = (want === 'all' || card.dataset.cat === want) ? '' : 'none';
-      });
+      activeCat = btn.dataset.proCat;
+      applyCatFilter();
     });
   }
 
@@ -2176,7 +2230,15 @@ function initProStore(cfg) {
     if (!btn) return;
     const p = PRO_PRODUCTS.find(x => x.id == btn.dataset.id);
     if (!p) return;
+    const limit = proStockLevel(p.id);
     const ex = proCart.find(i => (i.id != null && i.id === p.id) || i.name === p.name);
+    const inCart = ex ? ex.qty : 0;
+    if (limit !== null && inCart + 1 > limit) {
+      alert(limit <= 0
+        ? `"${p.name}" is out of stock.`
+        : `Only ${limit} of "${p.name}" available, and you already have ${inCart} in your cart.`);
+      return;
+    }
     if (ex) { ex.qty++; if (ex.id == null) ex.id = p.id; } else proCart.push({ id: p.id, name: p.name, price: p.price, qty: 1 });
     saveProCart(); renderProCart(); openProCart();
   });
@@ -2187,7 +2249,13 @@ function initProStore(cfg) {
     if (qtyBtn) {
       const i = parseInt(qtyBtn.dataset.qtyChange, 10);
       const d = parseInt(qtyBtn.dataset.d, 10);
-      proCart[i].qty = Math.max(1, proCart[i].qty + d);
+      const limit = proStockLevel(proCart[i].id);
+      let next = Math.max(1, proCart[i].qty + d);
+      if (limit !== null && next > limit) {
+        next = Math.max(1, limit);
+        if (proCart[i].qty >= next) alert(`Only ${limit} of "${proCart[i].name}" available.`);
+      }
+      proCart[i].qty = next;
       saveProCart(); renderProCart(); updateCheckoutTotals();
     }
     if (rmBtn) {
@@ -2291,7 +2359,7 @@ function initProStore(cfg) {
       // The server prices the order from its own catalogue, allocates the invoice
       // number atomically and stores the record. The browser is not trusted with
       // prices, totals or invoice numbering.
-      let order = null, orderErr = null;
+      let order = null, orderErr = null, orderStock = null;
       try {
         const _r = await fetch(`${_API}/public/order`, {
           method: 'POST',
@@ -2304,8 +2372,22 @@ function initProStore(cfg) {
           }),
         });
         const _b = await _r.json().catch(() => null);
-        if (_r.ok && _b && _b.ok) order = _b.order;
-        else orderErr = (_b && _b.error) || "We couldn't confirm your order with our server — nothing was saved. Please try again, or call us on 1(868) 463-9306.";
+        if (_r.ok && _b && _b.ok) { order = _b.order; orderStock = _b.stock || null; }
+        else {
+          orderErr = (_b && _b.error) || "We couldn't confirm your order with our server — nothing was saved. Please try again, or call us on 1(868) 463-9306.";
+          // 409 means someone bought it first. Re-read the shelf so the page
+          // stops offering what is no longer there.
+          if (_r.status === 409) {
+            try {
+              const sr = await fetch('/api/data?key=pro_stock', { credentials: 'same-origin' });
+              const sb = await sr.json();
+              if (sb && sb.ok && sb.value) {
+                localStorage.setItem('lunas_pro_stock', JSON.stringify(sb.value));
+                renderProGrid();
+              }
+            } catch (e) {}
+          }
+        }
       } catch (err) {
         orderErr = "We couldn't reach our server — nothing was ordered. Please check your connection and try again, or call us on 1(868) 463-9306.";
       }
@@ -2318,6 +2400,16 @@ function initProStore(cfg) {
 
       try { await sendProBusinessEmail(order); } catch (err) { console.error('Pro order business email failed:', err); }
       try { await sendProClientEmail(order); }   catch (err) { console.error('Pro order client email failed:', err); }
+
+      // The server returns the levels it just decremented - apply them so the
+      // shelf updates without waiting for a reload.
+      if (order && orderStock) {
+        const st = getProStock();
+        for (const [id, n] of Object.entries(orderStock)) st.levels[String(id)] = n;
+        st.updated = new Date().toISOString();
+        localStorage.setItem('lunas_pro_stock', JSON.stringify(st));
+        renderProGrid();
+      }
 
       proCart = []; saveProCart(); renderProCart();
       checkoutModal?.classList.remove('open');
@@ -2574,6 +2666,7 @@ function initAdmin() {
     else if (name === 'specials') renderSpecials();
     else if (name === 'course-enrollments') renderCourseEnrollments(document.getElementById('ceSearch')?.value.toLowerCase() || '');
     else if (name === 'pro-orders') renderProOrders(document.getElementById('poSearch')?.value.toLowerCase() || '');
+    else if (name === 'shop') renderShopPanel();
 
     // Scroll mobile bottom nav to keep active tab visible
     const activeTab = document.querySelector(`.admin-bottom-btn[data-panel="${name}"]`);
@@ -3827,6 +3920,303 @@ document.getElementById('clientForm')?.addEventListener('submit', async e => {
   closeModal('clientModal');
   renderClientsTable(); renderDashboard();
 });
+
+/* ── Shop Analytics & Stock ───────────────────────────────────────────────
+   Covers BOTH professional storefronts. Revenue is grouped by the month the
+   order was placed in LOCAL time, not UTC: Trinidad is UTC-4, so an order at
+   9pm on the 31st is already the 1st in UTC and would otherwise be counted in
+   the wrong month. Cancelled orders are excluded from revenue but still
+   reported, so a month never silently loses orders. */
+
+function _proAllProducts() {
+  return [].concat(
+    typeof BUSHBALM_PRODUCTS !== 'undefined' ? BUSHBALM_PRODUCTS : [],
+    typeof KRX_PRODUCTS !== 'undefined' ? KRX_PRODUCTS : []
+  );
+}
+function _proBrandOfId(id) { return Number(id) >= 1001 ? 'krx' : 'bushbalm'; }
+const _PRO_BRAND_LABEL = { krx: 'KRX Pro', bushbalm: 'Bushbalm' };
+
+// Orders placed before the brand field existed still have to land in the right
+// shop, so fall back to the invoice prefix and then to the product ids.
+function _proOrderBrand(o) {
+  if (o && (o.brand === 'krx' || o.brand === 'bushbalm')) return o.brand;
+  if (o && typeof o.invoiceId === 'string' && o.invoiceId.indexOf('KRX') !== -1) return 'krx';
+  if (o && (o.items || []).some(i => Number(i.id) >= 1001)) return 'krx';
+  return 'bushbalm';
+}
+function _proMonthKey(iso) {
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return null;
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+}
+function _proMonthLabel(key) {
+  const p = String(key).split('-');
+  const d = new Date(Number(p[0]), Number(p[1]) - 1, 1);
+  return isNaN(d.getTime()) ? key : d.toLocaleDateString('en-TT', { month: 'long', year: 'numeric' });
+}
+const _ttd = n => 'TTD ' + Number(n || 0).toLocaleString('en-TT', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+let _shDirty = {};     // productId -> units, or null to stop tracking
+let _shLowAtDirty = null;
+
+function _shStockState() {
+  const s = getProStock();
+  const levels = Object.assign({}, s.levels);
+  for (const k in _shDirty) { if (_shDirty[k] === null) delete levels[k]; else levels[k] = _shDirty[k]; }
+  const lowAt = _shLowAtDirty === null ? s.lowAt : _shLowAtDirty;
+  return { levels, lowAt };
+}
+
+/* Build every month's totals in one pass. */
+function _shBuildMonths(orders) {
+  const months = {};
+  for (const o of orders) {
+    const key = _proMonthKey(o.created);
+    if (!key) continue;
+    const m = months[key] || (months[key] = { key, orders: 0, units: 0, product: 0, shipping: 0, total: 0, cancelled: 0, perProduct: {} });
+    if (o.status === 'cancelled') { m.cancelled++; continue; }
+    m.orders++;
+    m.shipping += Number(o.shipping) || 0;
+    m.total    += Number(o.total) || 0;
+    for (const it of (o.items || [])) {
+      const qty = Number(it.qty) || 0;
+      const line = (Number(it.price) || 0) * qty;
+      m.units   += qty;
+      m.product += line;
+      const k = String(it.id != null ? it.id : it.name);
+      const pp = m.perProduct[k] || (m.perProduct[k] = { id: it.id, name: it.name, units: 0, revenue: 0 });
+      pp.units += qty; pp.revenue += line;
+    }
+  }
+  return months;
+}
+
+async function renderShopPanel(opts) {
+  const o = opts || {};
+  if (!o.skipFetch) {
+    const [fsOrders, fsStock] = await Promise.all([_fsGet('pro_orders'), _fsGet('pro_stock')]);
+    if (fsOrders) localStorage.setItem('lunas_pro_orders', JSON.stringify(fsOrders));
+    if (fsStock)  localStorage.setItem('lunas_pro_stock',  JSON.stringify(fsStock));
+  }
+
+  const brand = (document.getElementById('shBrand') || {}).value || 'all';
+  const all = getProOrders().filter(x => brand === 'all' || _proOrderBrand(x) === brand);
+  const months = _shBuildMonths(all);
+  const keys = Object.keys(months).sort().reverse();
+
+  // Month picker — keep the chosen month if it still exists.
+  const sel = document.getElementById('shMonth');
+  if (sel) {
+    const want = sel.value && keys.indexOf(sel.value) !== -1 ? sel.value : (keys[0] || '');
+    sel.innerHTML = keys.length
+      ? keys.map(k => `<option value="${k}"${k === want ? ' selected' : ''}>${safe(_proMonthLabel(k))}</option>`).join('')
+      : '<option value="">No orders yet</option>';
+    sel.value = want;
+  }
+  const curKey = sel ? sel.value : (keys[0] || '');
+  const cur = months[curKey] || { orders: 0, units: 0, product: 0, shipping: 0, total: 0, cancelled: 0, perProduct: {} };
+
+  const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+  set('shRevenue', _ttd(cur.product));
+  set('shRevenueLabel', curKey ? 'Product revenue — ' + _proMonthLabel(curKey) : 'Product revenue');
+  set('shOrders', cur.orders);
+  set('shUnits', cur.units);
+  set('shTopMonthLabel', curKey ? _proMonthLabel(curKey) : 'this month');
+
+  const ranked = Object.values(cur.perProduct).sort((a, b) => b.units - a.units || b.revenue - a.revenue);
+  set('shBest', ranked.length ? ranked[0].name : '—');
+
+  // Month-by-month table
+  const mb = document.getElementById('shMonthsBody');
+  if (mb) {
+    mb.innerHTML = keys.length ? keys.map(k => {
+      const m = months[k];
+      return `<tr${k === curKey ? ' style="background:#FFF7ED;"' : ''}>
+        <td data-label="Month"><strong>${safe(_proMonthLabel(k))}</strong></td>
+        <td data-label="Orders">${m.orders}</td>
+        <td data-label="Units">${m.units}</td>
+        <td data-label="Product revenue">${_ttd(m.product)}</td>
+        <td data-label="Shipping">${_ttd(m.shipping)}</td>
+        <td data-label="Total" style="font-weight:700;color:#065F46;">${_ttd(m.total)}</td>
+        <td data-label="Cancelled">${m.cancelled || '—'}</td>
+      </tr>`;
+    }).join('') : '<tr><td colspan="7" style="text-align:center;padding:2rem;color:#9CA3AF;">No shop orders yet.</td></tr>';
+  }
+  const grand = keys.reduce((s, k) => s + months[k].total, 0);
+  set('shMonthsNote', keys.length ? keys.length + ' month' + (keys.length === 1 ? '' : 's') + ' · ' + _ttd(grand) + ' all time' : '');
+
+  // Best sellers for the chosen month
+  const st = _shStockState();
+  const tb = document.getElementById('shTopBody');
+  if (tb) {
+    const top = ranked.slice(0, 10);
+    tb.innerHTML = top.length ? top.map((p, i) => {
+      const lv = p.id != null && st.levels[String(p.id)] !== undefined ? st.levels[String(p.id)] : null;
+      return `<tr>
+        <td data-label="#">${i + 1}</td>
+        <td data-label="Product">${safe(p.name)}</td>
+        <td data-label="Units"><strong>${p.units}</strong></td>
+        <td data-label="Revenue">${_ttd(p.revenue)}</td>
+        <td data-label="In stock now">${lv === null ? '<span style="color:#9CA3AF;">not counted</span>' : lv}</td>
+      </tr>`;
+    }).join('') : '<tr><td colspan="5" style="text-align:center;padding:2rem;color:#9CA3AF;">Nothing sold in this month.</td></tr>';
+  }
+
+  renderShopStock();
+}
+
+function renderShopStock() {
+  const st = _shStockState();
+  const products = _proAllProducts();
+
+  let tracked = 0, held = 0, low = 0, out = 0;
+  for (const p of products) {
+    const v = st.levels[String(p.id)];
+    if (v === undefined || v === null) continue;
+    const n = Math.max(0, Math.floor(Number(v) || 0));
+    tracked++; held += n;
+    if (n <= 0) out++; else if (n <= st.lowAt) low++;
+  }
+  const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+  set('shTracked', tracked + ' / ' + products.length);
+  set('shUnitsHeld', held.toLocaleString());
+  set('shLow', low);
+  set('shOut', out);
+
+  const lowInput = document.getElementById('shLowAt');
+  if (lowInput && document.activeElement !== lowInput) lowInput.value = st.lowAt;
+
+  const q = ((document.getElementById('shStockSearch') || {}).value || '').toLowerCase().trim();
+  const brand = (document.getElementById('shStockBrand') || {}).value || 'all';
+  const filter = (document.getElementById('shStockFilter') || {}).value || 'all';
+
+  const rows = products.filter(p => {
+    if (brand !== 'all' && _proBrandOfId(p.id) !== brand) return false;
+    if (q && p.name.toLowerCase().indexOf(q) === -1) return false;
+    const v = st.levels[String(p.id)];
+    const isTracked = !(v === undefined || v === null);
+    const n = isTracked ? Math.max(0, Math.floor(Number(v) || 0)) : null;
+    if (filter === 'tracked')   return isTracked;
+    if (filter === 'untracked') return !isTracked;
+    if (filter === 'low')       return isTracked && n > 0 && n <= st.lowAt;
+    if (filter === 'out')       return isTracked && n <= 0;
+    return true;
+  });
+
+  const body = document.getElementById('shStockBody');
+  if (body) {
+    body.innerHTML = rows.length ? rows.map(p => {
+      const v = st.levels[String(p.id)];
+      const isTracked = !(v === undefined || v === null);
+      const n = isTracked ? Math.max(0, Math.floor(Number(v) || 0)) : null;
+      let badge = '<span style="color:#9CA3AF;font-size:0.8rem;">Not counted — sells with no limit</span>';
+      if (isTracked && n <= 0)            badge = '<span class="badge badge-low">Out of stock</span>';
+      else if (isTracked && n <= st.lowAt) badge = '<span class="badge badge-low">Running low</span>';
+      else if (isTracked)                  badge = '<span class="badge badge-ok">In stock</span>';
+      return `<tr>
+        <td data-label="Product">${safe(p.name)}</td>
+        <td data-label="Shop" style="font-size:0.8rem;color:var(--text-light);">${_PRO_BRAND_LABEL[_proBrandOfId(p.id)]}</td>
+        <td data-label="Price" style="font-size:0.82rem;">${_ttd(p.price)}</td>
+        <td data-label="Units in stock">
+          <input type="number" min="0" max="99999" step="1" class="sh-stock-input" data-id="${p.id}"
+                 value="${isTracked ? n : ''}" placeholder="—"
+                 style="width:92px;padding:6px 8px;border:1px solid var(--border);border-radius:6px;font-weight:700;${_shDirty[String(p.id)] !== undefined ? 'border-color:#F59E0B;background:#FFFBEB;' : ''}"/>
+        </td>
+        <td data-label="Status">${badge}</td>
+      </tr>`;
+    }).join('') : '<tr><td colspan="5" style="text-align:center;padding:2rem;color:#9CA3AF;">No products match.</td></tr>';
+  }
+  const note = document.getElementById('shStockNote');
+  if (note) note.textContent = rows.length + ' of ' + products.length + ' shown';
+  _shUpdateSaveBar();
+}
+
+function _shUpdateSaveBar() {
+  const bar = document.getElementById('shSaveBar');
+  const n = Object.keys(_shDirty).length + (_shLowAtDirty !== null ? 1 : 0);
+  if (!bar) return;
+  bar.style.display = n ? 'flex' : 'none';
+  const note = document.getElementById('shDirtyNote');
+  if (note) note.textContent = n === 1 ? '1 unsaved change' : n + ' unsaved changes';
+}
+
+/* Merge onto a FRESH read every attempt. Writing the whole map blindly would
+   undo any units a shopper bought while this panel was open. */
+async function _shSaveStock() {
+  const btn = document.getElementById('shSaveBtn');
+  if (btn) { btn.disabled = true; btn.textContent = 'Saving…'; }
+  let ok = false;
+  for (let attempt = 0; attempt < 3 && !ok; attempt++) {
+    const fresh = await _fsGet('pro_stock');
+    const base = (fresh && typeof fresh === 'object' && !Array.isArray(fresh)) ? fresh : {};
+    const levels = (base.levels && typeof base.levels === 'object' && !Array.isArray(base.levels))
+      ? Object.assign({}, base.levels) : {};
+    for (const k in _shDirty) { if (_shDirty[k] === null) delete levels[k]; else levels[k] = _shDirty[k]; }
+    const lowAt = _shLowAtDirty === null ? (Number(base.lowAt) || 5) : _shLowAtDirty;
+    const next = { levels, lowAt, updated: new Date().toISOString() };
+    ok = await _fsSet('pro_stock', next);
+    if (ok) localStorage.setItem('lunas_pro_stock', JSON.stringify(next));
+  }
+  if (btn) { btn.disabled = false; btn.textContent = 'Save stock'; }
+  if (!ok) { alert('⚠️ Stock was NOT saved — check your connection and try again.'); return; }
+  _shDirty = {}; _shLowAtDirty = null;
+  await renderShopPanel();
+}
+
+(function _wireShopPanel() {
+  const on = (id, ev, fn) => { const el = document.getElementById(id); if (el) el.addEventListener(ev, fn); };
+  on('shMonth', 'change', () => renderShopPanel({ skipFetch: true }));
+  on('shBrand', 'change', () => renderShopPanel({ skipFetch: true }));
+  on('shStockSearch', 'input', renderShopStock);
+  on('shStockBrand', 'change', renderShopStock);
+  on('shStockFilter', 'change', renderShopStock);
+  on('shLowAt', 'input', e => {
+    const v = parseInt(e.target.value, 10);
+    _shLowAtDirty = Number.isFinite(v) && v >= 0 ? v : null;
+    _shUpdateSaveBar();
+  });
+  on('shRevertBtn', 'click', () => { _shDirty = {}; _shLowAtDirty = null; renderShopStock(); });
+  on('shSaveBtn', 'click', _shSaveStock);
+
+  // Delegated so the handler survives every re-render of the table.
+  const body = document.getElementById('shStockBody');
+  if (body) body.addEventListener('input', e => {
+    const input = e.target.closest('.sh-stock-input');
+    if (!input) return;
+    const id = String(input.dataset.id);
+    const raw = input.value.trim();
+    const original = getProStock().levels[id];
+    const hadValue = !(original === undefined || original === null);
+    if (raw === '') {
+      if (hadValue) _shDirty[id] = null; else delete _shDirty[id];
+    } else {
+      const n = Math.max(0, Math.floor(Number(raw) || 0));
+      if (hadValue && Number(original) === n) delete _shDirty[id]; else _shDirty[id] = n;
+    }
+    input.style.borderColor = _shDirty[id] !== undefined ? '#F59E0B' : '';
+    input.style.background  = _shDirty[id] !== undefined ? '#FFFBEB' : '';
+    _shUpdateSaveBar();
+  });
+
+  on('shExportBtn', 'click', () => {
+    const brand = (document.getElementById('shBrand') || {}).value || 'all';
+    const all = getProOrders().filter(x => brand === 'all' || _proOrderBrand(x) === brand);
+    const months = _shBuildMonths(all);
+    const keys = Object.keys(months).sort().reverse();
+    const rows = [['Month', 'Orders', 'Units', 'Product revenue TTD', 'Shipping TTD', 'Total TTD', 'Cancelled']];
+    keys.forEach(k => {
+      const m = months[k];
+      rows.push([_proMonthLabel(k), m.orders, m.units, m.product.toFixed(2), m.shipping.toFixed(2), m.total.toFixed(2), m.cancelled]);
+    });
+    const csv = rows.map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\r\n');
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
+    const a = document.createElement('a');
+    a.href = url; a.download = 'shop-by-month-' + brand + '.csv';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  });
+})();
 
 /* ── Inventory ── */
 function renderInventoryTable(query = '') {
