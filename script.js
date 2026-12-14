@@ -2349,7 +2349,7 @@ function initProStore(cfg) {
       <div class="pro-product-footer">
         ${lock
           ? `<div class="pro-product-price pro-price-locked">Sign in for pricing</div>
-        <button class="btn-add-pro-cart btn-pro-signin" data-signin="1">Sign In to Order</button>`
+        <button class="btn-add-pro-cart btn-pro-signin" data-signin="1">Sign In</button>`
           : `<div class="pro-product-price">TTD ${p.price.toFixed(2)}${stockBadge(n, stock.lowAt)}</div>
         <button class="btn-add-pro-cart" data-id="${p.id}"${out ? ' disabled' : ''}>${out ? 'Out of Stock' : 'Add to Cart'}</button>`}
       </div>
