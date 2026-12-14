@@ -2398,11 +2398,10 @@ function initProStore(cfg) {
         return;   // form intentionally NOT reset, so they can retry
       }
 
-      try { await sendProBusinessEmail(order); } catch (err) { console.error('Pro order business email failed:', err); }
-      try { await sendProClientEmail(order); }   catch (err) { console.error('Pro order client email failed:', err); }
-
-      // The server returns the levels it just decremented - apply them so the
-      // shelf updates without waiting for a reload.
+      // Confirm to the shopper FIRST. The order is already saved on the server,
+      // and the two notification emails are best-effort. They used to be awaited
+      // here, which meant a slow, blocked or down EmailJS left the shopper
+      // staring at a full cart with no confirmation - and ordering again.
       if (order && orderStock) {
         const st = getProStock();
         for (const [id, n] of Object.entries(orderStock)) st.levels[String(id)] = n;
@@ -2416,6 +2415,12 @@ function initProStore(cfg) {
       closeProCart();
       const toast = $id('success');
       if (toast) { toast.style.display = 'block'; setTimeout(() => toast.style.display = 'none', 7000); }
+
+      // Fire-and-forget, after the shopper has been told the order went through.
+      try { Promise.resolve(sendProBusinessEmail(order)).catch(err => console.error('Pro order business email failed:', err)); }
+      catch (err) { console.error('Pro order business email failed:', err); }
+      try { Promise.resolve(sendProClientEmail(order)).catch(err => console.error('Pro order client email failed:', err)); }
+      catch (err) { console.error('Pro order client email failed:', err); }
     } catch (err) {
       console.error('Pro order failed:', err);
       alert('Something went wrong sending your order. Please try again or contact us directly.');
