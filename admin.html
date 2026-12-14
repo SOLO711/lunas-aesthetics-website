@@ -8,7 +8,7 @@
   <meta name="referrer" content="no-referrer"/>
   <meta name="robots" content="noindex, nofollow"/>
   <title>Admin | Luna's Esthetics</title>
-  <link rel="stylesheet" href="styles.css?v=33"/>
+  <link rel="stylesheet" href="styles.css?v=34"/>
 </head>
 <body class="admin-page">
 
@@ -543,6 +543,39 @@
     <!-- ── Shop Analytics & Stock Panel ── -->
     <div class="admin-panel" id="panel-shop">
       <h2 class="admin-panel-title">🏪 Shop Analytics &amp; Stock</h2>
+
+
+      <!-- Who may buy from the KRX wholesale shop. Verifying an email only
+           proves the mailbox; approving here is what actually lets someone
+           order, and the order endpoint checks it on every order. -->
+      <div class="admin-card" style="margin-bottom:1.5rem;">
+        <div class="admin-card-head">
+          <h3>Professional accounts <span id="shAccBadge" style="display:none;margin-left:0.5rem;background:#FEF3C7;color:#92400E;border:1px solid #FCD34D;border-radius:999px;padding:0.15rem 0.6rem;font-size:0.76rem;font-weight:700;vertical-align:middle;"></span></h3>
+          <span id="shAccNote" style="font-size:0.82rem;color:#9CA3AF;"></span>
+        </div>
+        <div class="admin-card-body">
+          <p style="font-size:0.86rem;color:var(--text-light);margin:0 0 1rem;line-height:1.6;">
+            The KRX shop is wholesale, so only people you <strong>approve</strong> can see prices or order.
+            Anyone can confirm their email, but nothing happens until you approve them here.
+            Check the business name and licence number before you do.
+          </p>
+          <div style="display:flex;gap:0.75rem;align-items:center;flex-wrap:wrap;margin-bottom:1rem;">
+            <input type="text" class="admin-search-input" id="shAccSearch" placeholder="Search name, business, email…" style="flex:1;min-width:180px;"/>
+            <select class="admin-search-input" id="shAccFilter" style="min-width:160px;flex:0 0 auto;">
+              <option value="pending">Waiting for approval</option>
+              <option value="all">All accounts</option>
+              <option value="approved">Approved</option>
+              <option value="rejected">Not approved</option>
+              <option value="blocked">Blocked</option>
+            </select>
+            <button class="btn-admin btn-admin-ghost" id="shAccExportBtn">⬇️ Export CSV</button>
+          </div>
+          <table class="data-table">
+            <thead><tr><th>Business / Name</th><th>Email</th><th>Licence</th><th>Phone</th><th>Signed up</th><th>Status</th><th>Action</th></tr></thead>
+            <tbody id="shAccBody"></tbody>
+          </table>
+        </div>
+      </div>
 
       <div class="admin-toolbar" style="display:flex;gap:0.75rem;align-items:center;flex-wrap:wrap;margin-bottom:1.25rem;">
         <label style="font-size:0.84rem;font-weight:700;color:var(--text-light);">Month</label>
@@ -1262,6 +1295,6 @@
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
-<script src="script.js?v=49"></script>
+<script src="script.js?v=50"></script>
 </body>
 </html>

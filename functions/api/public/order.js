@@ -2,7 +2,7 @@
 // Places a Professionals-shop order. Prices and shipping are recalculated here
 // from the server's own price list, so a tampered browser cannot set its own
 // totals, and the invoice number is allocated atomically.
-import { fsRead, fsMutate, fsWrite, json, bad, clean, isEmail, isPhone , rateLimited } from '../../_lib.js';
+import { fsRead, fsMutate, fsWrite, json, bad, clean, isEmail, isPhone , rateLimited, verifyProSession } from '../../_lib.js';
 import { PRO_PRICES } from '../../_proPrices.js';
 
 // The wholesale shop is closed to new orders. This is refused here as well as
@@ -25,6 +25,10 @@ const BRAND_PREFIX = {
   krx: 'INV-LEAKRX',
 };
 
+// Storefronts that only an APPROVED professional account may order from.
+// The KRX range is wholesale and deliberately not open to the public.
+const GATED_BRANDS = new Set(['krx']);
+
 export async function onRequestPost({ request, env }) {
   if (SHOP_CLOSED) return json({ ok: false, closed: true, error: SHOP_CLOSED_MESSAGE }, 503);
   if (rateLimited(request, 'order', 6)) return bad('Too many requests. Please wait a few minutes and try again.', 429);
@@ -39,6 +43,32 @@ export async function onRequestPost({ request, env }) {
   const island = body.island === 'tobago' ? 'tobago' : 'trinidad';
   const address = clean(body.address, 500);
   const brand = Object.prototype.hasOwnProperty.call(BRAND_PREFIX, body.brand) ? body.brand : 'bushbalm';
+
+  // Gate the wholesale shop HERE. The page hides prices from signed-out
+  // visitors, but that is only a courtesy - this is the control, because a
+  // browser can be told anything. The address is taken from the signed cookie,
+  // never from the request body.
+  let accountEmail = null;
+  if (GATED_BRANDS.has(brand)) {
+    const who = await verifyProSession(request, env);
+    if (!who) {
+      return json({ ok: false, needsAuth: true,
+        error: 'Please sign in to your professional account before placing this order.' }, 401);
+    }
+    const r = await fsRead(env, 'pro_accounts');
+    if (!r.ok) {
+      return json({ ok: false, error: "We couldn't check your account just now - nothing was ordered. Please try again in a moment." }, 503);
+    }
+    const acc = (r.data && typeof r.data === 'object' && !Array.isArray(r.data)) ? r.data[who] : null;
+    const status = (acc && acc.status) || 'pending';
+    if (status !== 'approved') {
+      return json({ ok: false, needsApproval: true, status,
+        error: status === 'blocked'
+          ? 'This account cannot place orders. Please contact the salon on 1(868) 463-9306.'
+          : 'Your account is still waiting to be approved by the salon. We will email you the moment it is.' }, 403);
+    }
+    accountEmail = who;
+  }
 
   if (!name) return bad('Please enter your name.');
   if (!isPhone(phone)) return bad('Please enter a valid phone number.');
@@ -158,6 +188,7 @@ export async function onRequestPost({ request, env }) {
     island: deliveryMethod === 'delivery' ? island : null,
     address: deliveryMethod === 'delivery' ? address : null,
     items, subtotal, shipping, total,
+    accountEmail,
     status: 'pending',
     created: new Date().toISOString(),
   };

@@ -13,7 +13,7 @@ import { fsRead, fsWrite, json, bad, verifySession, PUBLIC_KEYS, GUARDED_KEYS } 
 const ALL_KEYS = [
   'services', 'specials', 'courses', 'bookings', 'clients', 'inventory',
   'blocked_dates', 'manual_events', 'course_enrollments', 'pro_orders', 'pro_order_counter',
-  'pro_stock',
+  'pro_stock', 'pro_accounts',
 ];
 
 export async function onRequestGet({ request, env }) {

@@ -4367,3 +4367,37 @@ tr.client-blocked td { background: #FFF1F1; }
   .pro-empty-icon { width: 52px; height: 52px; }
   .pro-empty-icon svg { width: 23px; height: 23px; }
 }
+
+/* ── Wholesale gate: signed-out view of a gated storefront ── */
+.pro-price-locked {
+  font-size: 0.82rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--text-light);
+}
+.btn-pro-signin {
+  background: transparent;
+  color: var(--text);
+  border: 1px solid var(--text);
+}
+.btn-pro-signin:hover {
+  background: var(--text);
+  color: #fff;
+}
+/* The account button sits beside the cart and must never crowd it out. */
+.shop-topbar .krx-account-btn {
+  background: transparent;
+  color: var(--text);
+  border: 2px solid rgba(0, 0, 0, 0.14);
+  max-width: 15ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.shop-topbar .krx-account-btn:hover {
+  border-color: var(--text);
+  background: rgba(0, 0, 0, 0.04);
+}
+.shop-topbar .filter-tabs + .krx-account-btn { margin-left: auto; }
+.shop-topbar .krx-account-btn + .cart-btn { margin-left: 0.5rem; }

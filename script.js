@@ -627,7 +627,7 @@ async function _syncKeys(keys) {
 async function _syncAllAdminData() {
   await _syncKeys(['services', 'specials', 'courses', 'bookings', 'clients', 'inventory',
     'blocked_dates', 'manual_events', 'course_enrollments', 'pro_orders', 'pro_order_counter',
-    'pro_stock']);
+    'pro_stock', 'pro_accounts']);
 }
 
 (async function _syncOnLoad() {
@@ -2118,11 +2118,197 @@ const PRO_ICON_LIST = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor
 const PRO_ICON_BAG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>`;
 const PRO_ICON_BOTTLE = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 2h4v3.2l1.6 1.9A3 3 0 0 1 16.3 9v11a2 2 0 0 1-2 2H9.7a2 2 0 0 1-2-2V9a3 3 0 0 1 .7-1.9L10 5.2z"/><line x1="7.7" y1="13" x2="16.3" y2="13"/></svg>`;
 
+/* ─────────────── professional shop account (wholesale gate) ───────────────
+   The KRX storefront only shows prices and takes orders from an approved
+   professional account. This is presentation: the real refusal happens in
+   api/public/order.js, because anything the browser decides can be undone by
+   anyone with devtools. */
+
+let _proAccount = { loaded: false, signedIn: false, status: null, canOrder: false, email: '', name: '' };
+
+async function fetchProAccount() {
+  try {
+    const r = await fetch('/api/public/pro-auth/me', { credentials: 'same-origin' });
+    const b = await r.json();
+    if (b && b.ok) {
+      _proAccount = {
+        loaded: true,
+        signedIn: !!b.signedIn,
+        status: b.status || null,
+        canOrder: !!b.canOrder,
+        email: b.email || '',
+        name: b.name || '',
+      };
+      return _proAccount;
+    }
+  } catch (e) { /* offline - fall through and stay locked */ }
+  _proAccount = { ..._proAccount, loaded: true };
+  return _proAccount;
+}
+
+const PRO_STATUS_TEXT = {
+  approved: "You're signed in and approved. Wholesale prices are showing now.",
+  pending: "Your email is confirmed. Luna's still needs to approve your account before you can order \u2014 we'll email you the moment that's done.",
+  rejected: "This account hasn't been approved for wholesale ordering. If you think that's a mistake, call the salon on 1(868) 463-9306.",
+  blocked: "This account can't be used. Please contact the salon on 1(868) 463-9306.",
+};
+
+// Wires the sign-in modal on krx-pro.html. Returns null on pages without it.
+function initProAuth(onChange) {
+  const modal = document.getElementById('krxAuthModal');
+  if (!modal) return null;
+
+  const step1 = document.getElementById('krxAuthStep1');
+  const step2 = document.getElementById('krxAuthStep2');
+  const step3 = document.getElementById('krxAuthStep3');
+  const msgEl = document.getElementById('krxAuthMsg');
+  const reqForm = document.getElementById('krxAuthRequestForm');
+  const codeForm = document.getElementById('krxAuthCodeForm');
+  const sentTo = document.getElementById('krxAuthSentTo');
+  const statusBody = document.getElementById('krxAuthStatusBody');
+  const title = document.getElementById('krxAuthTitle');
+  let pendingEmail = '';
+
+  function msg(text, kind) {
+    if (!msgEl) return;
+    if (!text) { msgEl.style.display = 'none'; msgEl.textContent = ''; return; }
+    msgEl.textContent = text;
+    msgEl.style.display = 'block';
+    const ok = kind === 'ok';
+    msgEl.style.background = ok ? '#ECFDF5' : '#FEF2F2';
+    msgEl.style.color = ok ? '#065F46' : '#991B1B';
+    msgEl.style.border = '1px solid ' + (ok ? '#A7F3D0' : '#FECACA');
+  }
+
+  function show(step) {
+    if (step1) step1.style.display = step === 1 ? 'block' : 'none';
+    if (step2) step2.style.display = step === 2 ? 'block' : 'none';
+    if (step3) step3.style.display = step === 3 ? 'block' : 'none';
+    if (title) title.textContent = step === 2 ? 'Check Your Email' : step === 3 ? 'Your Account' : 'Professional Account';
+  }
+
+  function open(step) {
+    msg('');
+    if (step === 3 || (!step && _proAccount.signedIn)) {
+      const s = _proAccount.status || 'pending';
+      if (statusBody) {
+        statusBody.innerHTML =
+          '<strong>' + safe(_proAccount.email) + '</strong><br>' +
+          safe(PRO_STATUS_TEXT[s] || PRO_STATUS_TEXT.pending) +
+          '<br><br><button type="button" id="krxAuthSignOut" style="background:none;border:none;padding:0;color:var(--text-light);text-decoration:underline;cursor:pointer;font-size:0.86rem;">Sign out</button>';
+      }
+      show(3);
+    } else {
+      show(step === 2 ? 2 : 1);
+    }
+    modal.classList.add('open');
+  }
+  function close() { modal.classList.remove('open'); }
+
+  document.getElementById('krxAuthClose')?.addEventListener('click', close);
+  document.getElementById('krxAuthDone')?.addEventListener('click', close);
+  modal.addEventListener('click', e => { if (e.target === modal) close(); });
+
+  document.getElementById('krxAuthBack')?.addEventListener('click', () => { msg(''); show(1); });
+
+  async function requestCode(email, extra) {
+    const btn = document.getElementById('krxAuthRequestBtn');
+    const resendBtn = document.getElementById('krxAuthResend');
+    if (btn) { btn.disabled = true; btn.textContent = 'Sending...'; }
+    if (resendBtn) resendBtn.disabled = true;
+    try {
+      const r = await fetch('/api/public/pro-auth/request-code', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({ email, ...(extra || {}) }),
+      });
+      const b = await r.json().catch(() => null);
+      if (r.ok && b && b.ok) {
+        pendingEmail = email;
+        if (sentTo) sentTo.textContent = email;
+        show(2);
+        msg(b.message || 'Code sent.', 'ok');
+        document.querySelector('#krxAuthCodeForm [name=auCode]')?.focus();
+      } else {
+        msg((b && b.error) || "We couldn't send a code just now. Please try again.", 'err');
+      }
+    } catch (e) {
+      msg('No connection. Please check your internet and try again.', 'err');
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = 'Email me a code'; }
+      if (resendBtn) resendBtn.disabled = false;
+    }
+  }
+
+  reqForm?.addEventListener('submit', async e => {
+    e.preventDefault();
+    msg('');
+    const fd = new FormData(reqForm);
+    const email = String(fd.get('auEmail') || '').trim();
+    if (!email || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { msg('Please enter a valid email address.', 'err'); return; }
+    await requestCode(email, {
+      name: String(fd.get('auName') || '').trim(),
+      business: String(fd.get('auBusiness') || '').trim(),
+      licence: String(fd.get('auLicence') || '').trim(),
+      phone: String(fd.get('auPhone') || '').trim(),
+    });
+  });
+
+  document.getElementById('krxAuthResend')?.addEventListener('click', () => {
+    if (pendingEmail) requestCode(pendingEmail, null);
+  });
+
+  codeForm?.addEventListener('submit', async e => {
+    e.preventDefault();
+    msg('');
+    const code = String(new FormData(codeForm).get('auCode') || '').replace(/\s+/g, '');
+    if (!/^\d{6}$/.test(code)) { msg('Enter the 6-digit code from your email.', 'err'); return; }
+    const btn = document.getElementById('krxAuthVerifyBtn');
+    if (btn) { btn.disabled = true; btn.textContent = 'Checking...'; }
+    try {
+      const r = await fetch('/api/public/pro-auth/verify', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({ email: pendingEmail, code }),
+      });
+      const b = await r.json().catch(() => null);
+      if (r.ok && b && b.ok) {
+        codeForm.reset();
+        await fetchProAccount();
+        if (typeof onChange === 'function') onChange();
+        open(3);
+      } else {
+        msg((b && b.error) || 'That code is not right. Please check and try again.', 'err');
+      }
+    } catch (e) {
+      msg('No connection. Please check your internet and try again.', 'err');
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = 'Verify and sign in'; }
+    }
+  });
+
+  // Delegated: the sign-out button is written into step 3 each time it opens.
+  modal.addEventListener('click', async e => {
+    if (!e.target || e.target.id !== 'krxAuthSignOut') return;
+    try { await fetch('/api/public/pro-auth/logout', { method: 'POST', credentials: 'same-origin' }); } catch (err) {}
+    _proAccount = { loaded: true, signedIn: false, status: null, canOrder: false, email: '', name: '' };
+    if (typeof onChange === 'function') onChange();
+    close();
+  });
+
+  return { open, close };
+}
+
 function initProStore(cfg) {
   const grid = document.getElementById(cfg.gridId);
   if (!grid) return;
 
   const PRO_PRODUCTS = cfg.products;
+  // A gated storefront hides prices and ordering until an approved account is
+  // signed in. Presentation only - api/public/order.js is the real gate.
+  const gated = !!cfg.gated;
+  const locked = () => gated && !_proAccount.canOrder;
+  let proAuth = null;
   const $id = k => document.getElementById(cfg.ids[k]);
 
   if (!PRO_PRODUCTS.length) {
@@ -2149,9 +2335,10 @@ function initProStore(cfg) {
 
   function renderProGrid() {
     const stock = getProStock();
+    const lock = locked();
     grid.innerHTML = PRO_PRODUCTS.map(p => {
       const n = proStockLevel(p.id, stock);
-      const out = n !== null && n <= 0;
+      const out = !lock && n !== null && n <= 0;
       return `
     <div class="pro-product-card${out ? ' is-out' : ''}" data-cat="${p.cat || ''}">
       <div class="pro-product-img">${p.image ? `<img src="${cfg.imageDir}/${p.image}" alt="${safe(p.name)}" loading="lazy"/>` : `<div class="pro-product-img-fallback">${PRO_ICON_BOTTLE}</div>`}</div>
@@ -2160,8 +2347,11 @@ function initProStore(cfg) {
         <p>${safe(p.shortDesc)}</p>
       </div>
       <div class="pro-product-footer">
-        <div class="pro-product-price">TTD ${p.price.toFixed(2)}${stockBadge(n, stock.lowAt)}</div>
-        <button class="btn-add-pro-cart" data-id="${p.id}"${out ? ' disabled' : ''}>${out ? 'Out of Stock' : 'Add to Cart'}</button>
+        ${lock
+          ? `<div class="pro-product-price pro-price-locked">Sign in for pricing</div>
+        <button class="btn-add-pro-cart btn-pro-signin" data-signin="1">Sign In to Order</button>`
+          : `<div class="pro-product-price">TTD ${p.price.toFixed(2)}${stockBadge(n, stock.lowAt)}</div>
+        <button class="btn-add-pro-cart" data-id="${p.id}"${out ? ' disabled' : ''}>${out ? 'Out of Stock' : 'Add to Cart'}</button>`}
       </div>
     </div>`;
     }).join('');
@@ -2174,7 +2364,30 @@ function initProStore(cfg) {
     });
   }
 
+  // Shows who is signed in, and opens the account panel.
+  function updateAccountBtn() {
+    const b = document.getElementById('krxAccountBtn');
+    if (!b || !gated) return;
+    if (_proAccount.signedIn) {
+      const who = _proAccount.name || _proAccount.email;
+      b.textContent = _proAccount.canOrder ? who : who + ' (pending)';
+      b.title = _proAccount.email;
+    } else {
+      b.textContent = 'Sign In';
+      b.removeAttribute('title');
+    }
+  }
+
+  if (gated) {
+    proAuth = initProAuth(() => { renderProGrid(); renderProCart(); updateAccountBtn(); });
+    document.getElementById('krxAccountBtn')?.addEventListener('click', () => proAuth?.open());
+    // Locked until we hear otherwise, so prices never flash up for a visitor
+    // who turns out not to be signed in.
+    fetchProAccount().then(() => { renderProGrid(); updateAccountBtn(); });
+  }
+
   renderProGrid();
+  updateAccountBtn();
   // pro_stock is a public document, so this repaint also runs for signed-out
   // shoppers once the first sync lands.
   onSyncReady(renderProGrid);
@@ -2228,6 +2441,7 @@ function initProStore(cfg) {
   grid.addEventListener('click', e => {
     const btn = e.target.closest('.btn-add-pro-cart');
     if (!btn) return;
+    if (btn.dataset.signin || locked()) { proAuth?.open(); return; }
     const p = PRO_PRODUCTS.find(x => x.id == btn.dataset.id);
     if (!p) return;
     const limit = proStockLevel(p.id);
@@ -2314,6 +2528,7 @@ function initProStore(cfg) {
   }
 
   $id('openCheckout')?.addEventListener('click', () => {
+    if (locked()) { proAuth?.open(); return; }
     if (!proCart.length) { alert('Your cart is empty!'); return; }
     toggleDeliveryFields();
     checkoutModal?.classList.add('open');
@@ -2375,6 +2590,14 @@ function initProStore(cfg) {
         if (_r.ok && _b && _b.ok) { order = _b.order; orderStock = _b.stock || null; }
         else {
           orderErr = (_b && _b.error) || "We couldn't confirm your order with our server — nothing was saved. Please try again, or call us on 1(868) 463-9306.";
+          // The wholesale gate refused us: either not signed in (401) or not
+          // approved yet (403). Re-check who we are and say so plainly.
+          if (_r.status === 401 || _r.status === 403) {
+            await fetchProAccount();
+            renderProGrid(); updateAccountBtn();
+            checkoutModal?.classList.remove('open');
+            proAuth?.open(_proAccount.signedIn ? 3 : 1);
+          }
           // 409 means someone bought it first. Re-read the shelf so the page
           // stops offering what is no longer there.
           if (_r.status === 409) {
@@ -2457,6 +2680,7 @@ initProStore({
   products: KRX_PRODUCTS,
   storageKey: 'lunas_krx_cart',
   brand: 'krx',
+  gated: true,
   imageDir: 'products-krx',
   emptyTitle: 'KRX pro price list coming soon',
   emptyBody: 'We are finalising the KRX Aesthetics wholesale list. Licensed estheticians, spas and salons can request it now and we will send it the moment it is ready.',
@@ -3997,12 +4221,204 @@ function _shBuildMonths(orders) {
   return months;
 }
 
+/* ── Professional accounts: who may buy from the wholesale shop ──
+   Confirming an email only proves the mailbox. Approving here is what lets
+   somebody order, and api/public/order.js rechecks it on every single order,
+   so revoking takes effect immediately. */
+
+let _shAccounts = {};
+
+const _SH_ACC_STATUS = {
+  pending:  { label: 'Waiting',      bg: '#FEF3C7', fg: '#92400E', bd: '#FCD34D' },
+  approved: { label: 'Approved',     bg: '#DCFCE7', fg: '#166534', bd: '#86EFAC' },
+  rejected: { label: 'Not approved', bg: '#F3F4F6', fg: '#4B5563', bd: '#D1D5DB' },
+  blocked:  { label: 'Blocked',      bg: '#FEE2E2', fg: '#991B1B', bd: '#FCA5A5' },
+};
+
+function _shAccPill(status) {
+  const s = _SH_ACC_STATUS[status] || _SH_ACC_STATUS.pending;
+  return '<span style="display:inline-block;background:' + s.bg + ';color:' + s.fg +
+    ';border:1px solid ' + s.bd + ';border-radius:999px;padding:0.15rem 0.6rem;font-size:0.76rem;font-weight:700;white-space:nowrap;">' +
+    s.label + '</span>';
+}
+
+// Waiting first - those are the ones needing a decision - then newest.
+function _shAccList() {
+  const rows = Object.keys(_shAccounts).map(k => Object.assign({ email: k }, _shAccounts[k] || {}));
+  const rank = s => (s === 'pending' ? 0 : s === 'approved' ? 1 : 2);
+  return rows.sort((a, b) => {
+    const d = rank(a.status || 'pending') - rank(b.status || 'pending');
+    if (d) return d;
+    return String(b.created || '').localeCompare(String(a.created || ''));
+  });
+}
+
+function _shAccDate(iso) {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (isNaN(d)) return '—';
+  return d.toLocaleDateString('en-TT', { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
+function renderShopAccounts() {
+  const body = document.getElementById('shAccBody');
+  if (!body) return;
+
+  const all = _shAccList();
+  const pending = all.filter(a => (a.status || 'pending') === 'pending').length;
+
+  const badge = document.getElementById('shAccBadge');
+  if (badge) {
+    badge.style.display = pending ? 'inline-block' : 'none';
+    badge.textContent = pending === 1 ? '1 waiting' : pending + ' waiting';
+  }
+  const note = document.getElementById('shAccNote');
+  if (note) {
+    const approved = all.filter(a => a.status === 'approved').length;
+    note.textContent = all.length
+      ? all.length + (all.length === 1 ? ' account' : ' accounts') + ' · ' + approved + ' approved'
+      : '';
+  }
+
+  const q = ((document.getElementById('shAccSearch') || {}).value || '').trim().toLowerCase();
+  const filter = (document.getElementById('shAccFilter') || {}).value || 'pending';
+  const rows = all.filter(a => {
+    const st = a.status || 'pending';
+    if (filter !== 'all' && st !== filter) return false;
+    if (!q) return true;
+    return [a.name, a.business, a.email, a.licence, a.phone]
+      .some(v => String(v || '').toLowerCase().includes(q));
+  });
+
+  if (!rows.length) {
+    body.innerHTML = '<tr><td colspan="7" style="text-align:center;padding:2rem;color:var(--text-light);">' +
+      (all.length
+        ? (filter === 'pending' ? 'Nobody is waiting for approval.' : 'No accounts match that search.')
+        : 'No professional accounts yet. They appear here as soon as somebody signs up on the KRX shop.') +
+      '</td></tr>';
+    return;
+  }
+
+  body.innerHTML = rows.map(a => {
+    const st = a.status || 'pending';
+    const e = safe(a.email);
+    let actions = '';
+    if (st === 'pending' || st === 'rejected') {
+      actions += '<button class="btn-admin btn-admin-pink" data-acc-approve="' + e + '" style="padding:0.3rem 0.7rem;font-size:0.78rem;">Approve</button>';
+    }
+    if (st === 'pending') {
+      actions += ' <button class="btn-admin btn-admin-ghost" data-acc-reject="' + e + '" style="padding:0.3rem 0.7rem;font-size:0.78rem;">Decline</button>';
+    }
+    if (st === 'approved') {
+      actions += '<button class="btn-admin btn-admin-ghost" data-acc-block="' + e + '" style="padding:0.3rem 0.7rem;font-size:0.78rem;">Revoke</button>';
+    }
+    if (st === 'blocked') {
+      actions += '<button class="btn-admin btn-admin-ghost" data-acc-unblock="' + e + '" style="padding:0.3rem 0.7rem;font-size:0.78rem;">Unblock</button>';
+    }
+    const who = a.business
+      ? '<strong>' + safe(a.business) + '</strong>' + (a.name ? '<br><span style="font-size:0.82rem;color:var(--text-light);">' + safe(a.name) + '</span>' : '')
+      : (a.name ? '<strong>' + safe(a.name) + '</strong>' : '<span style="color:var(--text-light);">—</span>');
+    return '<tr>' +
+      '<td data-label="Business / Name">' + who + '</td>' +
+      '<td data-label="Email" style="font-size:0.83rem;">' + e + '</td>' +
+      '<td data-label="Licence" style="font-size:0.83rem;">' + (a.licence ? safe(a.licence) : '—') + '</td>' +
+      '<td data-label="Phone" style="font-size:0.83rem;">' + (a.phone ? safe(a.phone) : '—') + '</td>' +
+      '<td data-label="Signed up" style="font-size:0.83rem;">' + _shAccDate(a.created) + '</td>' +
+      '<td data-label="Status">' + _shAccPill(st) + '</td>' +
+      '<td data-label="Action" style="white-space:nowrap;">' + (actions || '—') + '</td>' +
+      '</tr>';
+  }).join('');
+}
+
+// Read-merge-write, so approving somebody cannot wipe an account that signed
+// up in the meantime. _fsSet retries a conflict with the SAME value, which
+// would reinstate stale data, so the merge is redone here on each attempt.
+async function _shSetAccountStatus(email, status) {
+  const key = String(email || '').trim().toLowerCase();
+  if (!key) return false;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const fresh = await _fsGet('pro_accounts');
+    const base = (fresh && typeof fresh === 'object' && !Array.isArray(fresh)) ? fresh : {};
+    const next = Object.assign({}, base);
+    const cur = Object.assign({}, next[key] || { email: key, created: new Date().toISOString() });
+    cur.status = status;
+    if (status === 'approved') cur.approvedAt = new Date().toISOString();
+    next[key] = cur;
+    if (await _fsSet('pro_accounts', next)) {
+      _shAccounts = next;
+      localStorage.setItem('lunas_pro_accounts', JSON.stringify(next));
+      return true;
+    }
+  }
+  return false;
+}
+
+(function _wireShopAccounts() {
+  const onReady = () => {
+    document.getElementById('shAccSearch')?.addEventListener('input', renderShopAccounts);
+    document.getElementById('shAccFilter')?.addEventListener('change', renderShopAccounts);
+
+    document.getElementById('shAccExportBtn')?.addEventListener('click', () => {
+      const rows = _shAccList().map(a => [a.business, a.name, a.email, a.licence, a.phone,
+        a.status || 'pending', a.created, a.approvedAt, a.lastLogin]
+        .map(v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'));
+      const csv = ['"Business","Name","Email","Licence","Phone","Status","Signed up","Approved","Last sign-in"']
+        .concat(rows.map(r => r.join(','))).join('\n');
+      const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
+      const a = document.createElement('a');
+      a.href = url; a.download = 'lunas-professional-accounts.csv';
+      document.body.appendChild(a); a.click(); a.remove();
+      URL.revokeObjectURL(url);
+    });
+
+    // Delegated: the table is rewritten on every render.
+    document.getElementById('shAccBody')?.addEventListener('click', async e => {
+      const btn = e.target.closest('[data-acc-approve],[data-acc-reject],[data-acc-block],[data-acc-unblock]');
+      if (!btn) return;
+      const d = btn.dataset;
+      const email = d.accApprove || d.accReject || d.accBlock || d.accUnblock;
+      const acc = _shAccounts[email] || {};
+      const who = acc.business || acc.name || email;
+
+      let status, ask;
+      if (d.accApprove) {
+        status = 'approved';
+        ask = 'Approve ' + who + ' (' + email + ')?\n\nThey will be able to see wholesale prices and place KRX orders straight away.';
+      } else if (d.accReject) {
+        status = 'rejected';
+        ask = 'Decline ' + who + ' (' + email + ')?\n\nThey can still sign in but will not see prices or be able to order. You can approve them later.';
+      } else if (d.accBlock) {
+        status = 'blocked';
+        ask = 'Revoke access for ' + who + ' (' + email + ')?\n\nThey will not be able to order again until you unblock them. Orders they have already placed are not affected.';
+      } else {
+        status = 'pending';
+        ask = 'Unblock ' + who + ' (' + email + ')?\n\nThis puts them back to waiting — approve them separately to let them order.';
+      }
+      if (!confirm(ask)) return;
+
+      btn.disabled = true;
+      const okSaved = await _shSetAccountStatus(email, status);
+      btn.disabled = false;
+      if (!okSaved) { alert('⚠️ That change was NOT saved — check your connection and try again.'); return; }
+      renderShopAccounts();
+    });
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', onReady);
+  else onReady();
+})();
+
 async function renderShopPanel(opts) {
   const o = opts || {};
   if (!o.skipFetch) {
-    const [fsOrders, fsStock] = await Promise.all([_fsGet('pro_orders'), _fsGet('pro_stock')]);
+    const [fsOrders, fsStock, fsAccounts] = await Promise.all([
+      _fsGet('pro_orders'), _fsGet('pro_stock'), _fsGet('pro_accounts'),
+    ]);
     if (fsOrders) localStorage.setItem('lunas_pro_orders', JSON.stringify(fsOrders));
     if (fsStock)  localStorage.setItem('lunas_pro_stock',  JSON.stringify(fsStock));
+    if (fsAccounts && typeof fsAccounts === 'object' && !Array.isArray(fsAccounts)) {
+      _shAccounts = fsAccounts;
+      localStorage.setItem('lunas_pro_accounts', JSON.stringify(fsAccounts));
+    }
   }
 
   const brand = (document.getElementById('shBrand') || {}).value || 'all';
@@ -4068,6 +4484,13 @@ async function renderShopPanel(opts) {
     }).join('') : '<tr><td colspan="5" style="text-align:center;padding:2rem;color:#9CA3AF;">Nothing sold in this month.</td></tr>';
   }
 
+  if (o.skipFetch && !Object.keys(_shAccounts).length) {
+    try {
+      const cached = JSON.parse(localStorage.getItem('lunas_pro_accounts') || 'null');
+      if (cached && typeof cached === 'object' && !Array.isArray(cached)) _shAccounts = cached;
+    } catch (e) {}
+  }
+  renderShopAccounts();
   renderShopStock();
 }
 

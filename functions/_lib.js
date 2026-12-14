@@ -16,7 +16,7 @@ export const PUBLIC_KEYS = ['services', 'specials', 'courses', 'blocked_dates', 
 
 // Documents whose contents are irreplaceable; a write that shrinks one of these
 // dramatically is refused as a safety net against the 2026-08-30 wipe class of bug.
-export const GUARDED_KEYS = ['bookings', 'clients', 'course_enrollments', 'pro_orders'];
+export const GUARDED_KEYS = ['bookings', 'clients', 'course_enrollments', 'pro_orders', 'pro_accounts'];
 
 const SESSION_COOKIE = 'lunas_session';
 const SESSION_TTL_MS = 8 * 60 * 60 * 1000; // 8 hours
@@ -111,6 +111,116 @@ export function clearCookie() {
 
 export async function requireAdmin(request, env) {
   return (await verifySession(request, env)) ? null : bad('Not authorised', 401);
+}
+
+
+/* ───────────────── professional shop accounts (students) ─────────────────
+   A separate identity from the admin session. The KRX storefront is wholesale,
+   so a shopper must (1) prove they own the email address and (2) have been
+   approved by the salon. Verification alone only proves the mailbox; approval
+   is what actually restricts who may buy, and it is enforced server side in
+   api/public/order.js, never in the page. */
+
+const PRO_COOKIE = 'lunas_pro';
+const PRO_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days - trade buyers order often
+
+// One spelling of an address everywhere, or the same person makes two accounts.
+export const normEmail = s => String(s == null ? '' : s).trim().toLowerCase();
+
+function b64urlFromString(s) {
+  let bin = '';
+  for (const b of enc.encode(s)) bin += String.fromCharCode(b);
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+function stringFromB64url(s) {
+  const bin = atob(String(s).replace(/-/g, '+').replace(/_/g, '/'));
+  return new TextDecoder().decode(Uint8Array.from(bin, c => c.charCodeAt(0)));
+}
+
+export async function issueProSession(env, email) {
+  const secret = await getSessionSecret(env);
+  if (!secret) throw new Error('No session secret configured');
+  const payload = 'p1.' + b64urlFromString(normEmail(email)) + '.' + (Date.now() + PRO_TTL_MS);
+  return payload + '.' + await hmac(secret, payload);
+}
+
+// Returns the signed-in email address, or null. Never trust an email the
+// browser sends in a request body - only the one recovered from this cookie.
+export async function verifyProSession(request, env) {
+  const secret = await getSessionSecret(env);
+  if (!secret) return null;
+  const cookie = request.headers.get('Cookie') || '';
+  const m = cookie.match(new RegExp('(?:^|;\\s*)' + PRO_COOKIE + '=([^;]+)'));
+  if (!m) return null;
+  const parts = decodeURIComponent(m[1]).split('.');
+  if (parts.length !== 4) return null;
+  const [v, emailB64, expStr, sig] = parts;
+  if (v !== 'p1') return null;
+  const expected = await hmac(secret, v + '.' + emailB64 + '.' + expStr);
+  if (!safeEqual(sig, expected)) return null;
+  if (!(Number(expStr) > Date.now())) return null;
+  try { return normEmail(stringFromB64url(emailB64)) || null; } catch (e) { return null; }
+}
+
+export function proCookie(token) {
+  return PRO_COOKIE + '=' + encodeURIComponent(token) +
+    '; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=' + (PRO_TTL_MS / 1000);
+}
+export function clearProCookie() {
+  return PRO_COOKIE + '=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0';
+}
+
+// Codes are stored hashed and salted with the session secret, so reading the
+// database does not hand anybody a working login code.
+export async function hashLoginCode(env, email, code) {
+  const secret = (await getSessionSecret(env)) || 'no-secret';
+  return sha256Hex(secret + '|' + normEmail(email) + '|' + String(code));
+}
+
+// Six digits, drawn from the CSPRNG and unbiased (10^6 divides 2^32 evenly
+// enough that the modulo skew here is nil for our purposes - we reject the
+// tail rather than rely on that).
+export function newLoginCode() {
+  const buf = new Uint32Array(1);
+  do { crypto.getRandomValues(buf); } while (buf[0] >= 4294000000);
+  return String(buf[0] % 1000000).padStart(6, '0');
+}
+
+/* ───────────────────────── outbound email ─────────────────────────
+   EmailJS is already the salon's mail route, but the site has only ever called
+   it from the BROWSER. A login code cannot be sent that way: whatever the
+   browser sends, the browser knows, so anyone could read the code in devtools
+   and skip verification. This calls the EmailJS REST API from the server with
+   the account's PRIVATE key, so the code never reaches the client.
+   Requires EMAILJS_SERVICE_ID, EMAILJS_PUBLIC_KEY and EMAILJS_PRIVATE_KEY in
+   the Cloudflare environment, plus "allow API calls from non-browser
+   applications" enabled in the EmailJS dashboard (Account - Security).
+   EmailJS rate-limits to roughly one request a second. */
+export async function sendEmail(env, templateId, params) {
+  if (!templateId) return { ok: false, reason: 'no-template' };
+  const service = env.EMAILJS_SERVICE_ID && String(env.EMAILJS_SERVICE_ID).trim();
+  const pub     = env.EMAILJS_PUBLIC_KEY && String(env.EMAILJS_PUBLIC_KEY).trim();
+  const priv    = env.EMAILJS_PRIVATE_KEY && String(env.EMAILJS_PRIVATE_KEY).trim();
+  if (!service || !pub || !priv) return { ok: false, reason: 'not-configured' };
+
+  let res;
+  try {
+    res = await fetch('https://api.emailjs.com/api/v1.0/email/send', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        service_id: service, template_id: templateId,
+        user_id: pub, accessToken: priv, template_params: params || {},
+      }),
+    });
+  } catch (e) {
+    return { ok: false, reason: 'network: ' + (e && e.message) };
+  }
+  if (res.ok) return { ok: true };
+  let detail = 'HTTP ' + res.status;
+  try { const t = await res.text(); if (t) detail = detail + ' ' + t.slice(0, 200); } catch (e) {}
+  console.error('[email] send failed', detail);
+  return { ok: false, reason: detail, status: res.status };
 }
 
 /* ──────────────────── Firestore access (server side) ──────────────────── */

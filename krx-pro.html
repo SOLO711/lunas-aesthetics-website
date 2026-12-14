@@ -13,7 +13,7 @@
   <meta http-equiv="X-Content-Type-Options" content="nosniff"/>
   <meta name="referrer" content="strict-origin-when-cross-origin"/>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' fill='%238B4F1C'/><text y='74' x='16' font-size='70' font-family='Georgia,serif' fill='%23C9A84C'>L</text></svg>"/>
-  <link rel="stylesheet" href="styles.css?v=33"/>
+  <link rel="stylesheet" href="styles.css?v=34"/>
   <script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
 </head>
 <body>
@@ -109,6 +109,7 @@
         <button class="filter-tab" data-pro-cat="lip">Lip &amp; Mist</button>
         <button class="filter-tab" data-pro-cat="samples">Samples</button>
       </div>
+      <button class="cart-btn krx-account-btn" id="krxAccountBtn">Sign In</button>
       <button class="cart-btn" id="openKrxCartBtn">Cart <span class="cart-count" id="krxCartCount" style="display:none;">0</span></button>
     </div>
 
@@ -188,6 +189,67 @@
     </form>
   </div>
 </div>
+
+<!-- Professional account sign-in. The KRX range is wholesale, so prices and
+     ordering are held back until an approved account is signed in. The page
+     only HIDES them; api/public/order.js is what actually refuses. -->
+<div class="modal-backdrop" id="krxAuthModal">
+  <div class="modal-box" style="max-width:480px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem;">
+      <h3 id="krxAuthTitle">Professional Account</h3>
+      <button type="button" id="krxAuthClose" style="background:none;border:none;font-size:1.3rem;cursor:pointer;color:var(--text-light);">&#10005;</button>
+    </div>
+
+    <div id="krxAuthStep1">
+      <p style="font-size:0.9rem;color:var(--text-light);margin-bottom:1rem;">
+        The KRX range is supplied to licensed professionals and Luna's Academy students.
+        Enter your email and we'll send you a 6-digit code. If you're new, add your
+        business details and Luna's will review your access.
+      </p>
+      <form id="krxAuthRequestForm" novalidate>
+        <div class="mfg"><label>Email Address *</label><input type="email" name="auEmail" placeholder="your@email.com" required maxlength="160" autocomplete="email"/></div>
+        <details id="krxAuthNewDetails" style="margin-bottom:0.9rem;">
+          <summary style="cursor:pointer;font-size:0.86rem;font-weight:700;color:var(--text-light);">First time here? Add your details</summary>
+          <div style="padding-top:0.75rem;">
+            <div class="mfg"><label>Your Name</label><input type="text" name="auName" placeholder="Jane Smith" maxlength="120" autocomplete="name"/></div>
+            <div class="mfg"><label>Business / Spa Name</label><input type="text" name="auBusiness" placeholder="Jane's Skin Studio" maxlength="140" autocomplete="organization"/></div>
+            <div class="mfg"><label>Licence or Certificate No.</label><input type="text" name="auLicence" placeholder="Certificate or licence number" maxlength="80"/></div>
+            <div class="mfg"><label>Phone Number</label><input type="tel" name="auPhone" placeholder="1(868) 000-0000" maxlength="40" pattern="[0-9+\-\(\)\s]+" title="Phone number — digits, spaces, dashes, parentheses, and + are allowed"/></div>
+          </div>
+        </details>
+        <button type="submit" class="btn-admin" id="krxAuthRequestBtn" style="width:100%;">Email me a code</button>
+      </form>
+    </div>
+
+    <div id="krxAuthStep2" style="display:none;">
+      <p style="font-size:0.9rem;color:var(--text-light);margin-bottom:1rem;">
+        We've sent a 6-digit code to <strong id="krxAuthSentTo"></strong>. It expires in 10 minutes.
+        Check your spam folder if it hasn't arrived.
+      </p>
+      <form id="krxAuthCodeForm" novalidate>
+        <div class="mfg">
+          <label>6-Digit Code *</label>
+          <input type="text" name="auCode" inputmode="numeric" autocomplete="one-time-code" placeholder="000000"
+                 required maxlength="6" pattern="[0-9]{6}" title="The 6-digit code from your email"
+                 style="letter-spacing:0.4em;font-size:1.2rem;text-align:center;"/>
+        </div>
+        <button type="submit" class="btn-admin" id="krxAuthVerifyBtn" style="width:100%;">Verify and sign in</button>
+      </form>
+      <div style="display:flex;justify-content:space-between;margin-top:0.85rem;font-size:0.84rem;">
+        <button type="button" id="krxAuthResend" style="background:none;border:none;padding:0;color:var(--text-light);text-decoration:underline;cursor:pointer;">Send another code</button>
+        <button type="button" id="krxAuthBack" style="background:none;border:none;padding:0;color:var(--text-light);text-decoration:underline;cursor:pointer;">Use a different email</button>
+      </div>
+    </div>
+
+    <div id="krxAuthStep3" style="display:none;">
+      <p id="krxAuthStatusBody" style="font-size:0.92rem;line-height:1.6;"></p>
+      <button type="button" class="btn-admin" id="krxAuthDone" style="width:100%;margin-top:0.5rem;">Close</button>
+    </div>
+
+    <div id="krxAuthMsg" style="display:none;margin-top:0.9rem;padding:0.7rem 0.85rem;border-radius:2px;font-size:0.86rem;line-height:1.5;"></div>
+  </div>
+</div>
+
 <div id="krxOrderSuccess" style="display:none;position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#15803D;color:white;padding:1rem 2rem;border-radius:2px;font-weight:700;z-index:2000;">Order sent! Check your email for your invoice — we'll be in touch to confirm.</div>
 
 <!-- ── CTA ── -->
@@ -220,7 +282,7 @@
   </div>
 </footer>
 
-<script src="script.js?v=49"></script>
+<script src="script.js?v=50"></script>
 
 </body>
 </html>
