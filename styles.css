@@ -4484,3 +4484,32 @@ tr.client-blocked td { background: #FFF1F1; }
   text-transform: uppercase;
   white-space: nowrap;
 }
+
+/* ── Past orders in the account panel ── */
+.krx-orders { max-height: 300px; overflow-y: auto; }
+.krx-orders-note { font-size: 0.86rem; color: var(--text-light); margin: 0; }
+.krx-order {
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  padding: 0.75rem 0.85rem;
+  margin-bottom: 0.6rem;
+}
+.krx-order:last-child { margin-bottom: 0; }
+.krx-order-head {
+  display: flex; justify-content: space-between; align-items: baseline;
+  gap: 0.75rem; font-size: 0.86rem; margin-bottom: 0.2rem;
+}
+.krx-order-head span { color: var(--text-light); font-size: 0.8rem; white-space: nowrap; }
+.krx-order-meta { font-size: 0.8rem; color: var(--text-light); margin-bottom: 0.55rem; }
+.krx-order-reorder {
+  width: 100%;
+  padding: 7px 12px;
+  border: 1px solid var(--pink-dark);
+  border-radius: 2px;
+  background: transparent;
+  color: var(--pink-dark);
+  font-family: var(--font-body); font-size: 0.78rem; font-weight: 700;
+  letter-spacing: 0.04em; text-transform: uppercase; cursor: pointer;
+  transition: var(--transition);
+}
+.krx-order-reorder:hover { background: var(--pink-dark); color: var(--white); }

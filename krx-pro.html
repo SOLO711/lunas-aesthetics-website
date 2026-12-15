@@ -263,7 +263,15 @@
 
     <div id="krxAuthStep3" style="display:none;">
       <p id="krxAuthStatusBody" style="font-size:0.92rem;line-height:1.6;"></p>
-      <button type="button" class="btn-admin" id="krxAuthDone" style="width:100%;margin-top:0.5rem;">Close</button>
+
+      <!-- Past orders for this account, so a repeat buyer can restock without
+           hunting through 76 products again. -->
+      <div id="krxAuthOrdersWrap" style="display:none;margin-top:1.5rem;padding-top:1.25rem;border-top:1px solid var(--border);">
+        <h4 style="margin:0 0 0.85rem;font-size:0.95rem;">Your recent orders</h4>
+        <div id="krxAuthOrders" class="krx-orders"></div>
+      </div>
+
+      <button type="button" class="btn-admin" id="krxAuthDone" style="width:100%;margin-top:1.25rem;">Close</button>
     </div>
 
     <div id="krxAuthMsg" style="display:none;margin-top:0.9rem;padding:0.7rem 0.85rem;border-radius:2px;font-size:0.86rem;line-height:1.5;"></div>

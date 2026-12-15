@@ -2154,7 +2154,7 @@ const PRO_STATUS_TEXT = {
 };
 
 // Wires the sign-in modal on krx-pro.html. Returns null on pages without it.
-function initProAuth(onChange) {
+function initProAuth(onChange, onReorder) {
   const modal = document.getElementById('krxAuthModal');
   if (!modal) return null;
 
@@ -2198,7 +2198,9 @@ function initProAuth(onChange) {
           '<br><br><button type="button" id="krxAuthSignOut" style="background:none;border:none;padding:0;color:var(--text-light);text-decoration:underline;cursor:pointer;font-size:0.86rem;">Sign out</button>';
       }
       show(3);
+      loadOrders();
     } else {
+      if (ordersWrap) ordersWrap.style.display = 'none';
       show(step === 2 ? 2 : 1);
     }
     modal.classList.add('open');
@@ -2210,6 +2212,66 @@ function initProAuth(onChange) {
   modal.addEventListener('click', e => { if (e.target === modal) close(); });
 
   document.getElementById('krxAuthBack')?.addEventListener('click', () => { msg(''); show(1); });
+
+  /* ── past orders ──
+     Only this account's own orders, fetched from an endpoint that matches on
+     the address in the signed cookie. */
+  const ordersWrap = document.getElementById('krxAuthOrdersWrap');
+  const ordersBox = document.getElementById('krxAuthOrders');
+  let lastOrders = [];
+
+  const orderDate = iso => {
+    const d = new Date(iso);
+    return isNaN(d) ? '' : d.toLocaleDateString('en-TT', { day: 'numeric', month: 'short', year: 'numeric' });
+  };
+
+  async function loadOrders() {
+    if (!ordersWrap || !ordersBox) return;
+    if (!_proAccount.signedIn) { ordersWrap.style.display = 'none'; return; }
+    ordersBox.innerHTML = '<p class="krx-orders-note">Loading your orders...</p>';
+    ordersWrap.style.display = 'block';
+    let list = null;
+    try {
+      const r = await fetch('/api/public/pro-auth/orders', { credentials: 'same-origin' });
+      const b = await r.json();
+      if (r.ok && b && b.ok) list = b.orders || [];
+    } catch (e) { /* offline */ }
+
+    if (list === null) {
+      ordersBox.innerHTML = '<p class="krx-orders-note">We could not load your orders just now.</p>';
+      return;
+    }
+    lastOrders = list;
+    if (!list.length) {
+      ordersBox.innerHTML = '<p class="krx-orders-note">No orders yet. Once you place one it will show here, ready to reorder.</p>';
+      return;
+    }
+    ordersBox.innerHTML = list.map((o, i) => {
+      const units = o.items.reduce((s, it) => s + (Number(it.qty) || 0), 0);
+      const lines = o.items.length;
+      return '<div class="krx-order">' +
+        '<div class="krx-order-head">' +
+          '<strong>' + safe(o.invoiceId || 'Order') + '</strong>' +
+          '<span>' + safe(orderDate(o.created)) + '</span>' +
+        '</div>' +
+        '<div class="krx-order-meta">' +
+          lines + (lines === 1 ? ' product' : ' products') + ' &middot; ' +
+          units + (units === 1 ? ' unit' : ' units') + ' &middot; TTD ' + o.total.toFixed(2) +
+        '</div>' +
+        '<button type="button" class="krx-order-reorder" data-reorder="' + i + '">Add these to my cart</button>' +
+      '</div>';
+    }).join('');
+  }
+
+  ordersBox?.addEventListener('click', e => {
+    const btn = e.target.closest('[data-reorder]');
+    if (!btn) return;
+    const o = lastOrders[Number(btn.dataset.reorder)];
+    if (!o || typeof onReorder !== 'function') return;
+    const report = onReorder(o.items);
+    close();
+    if (report && report.message) alert(report.message);
+  });
 
   async function requestCode(email, extra) {
     const btn = document.getElementById('krxAuthRequestBtn');
@@ -2415,8 +2477,53 @@ function initProStore(cfg) {
     }
   }
 
+  // Puts a past order back in the cart. Stock and the catalogue move on, so
+  // this adds what it still can and says plainly what it could not - silently
+  // dropping a line would be worse than not offering reorder at all.
+  function reorderIntoCart(items) {
+    const gone = [], capped = [];
+    let added = 0;
+
+    (items || []).forEach(it => {
+      const p = PRO_PRODUCTS.find(x => String(x.id) === String(it.id));
+      if (!p) { gone.push(it.name || ('#' + it.id)); return; }
+
+      const want = Math.max(1, Number(it.qty) || 1);
+      const limit = proStockLevel(p.id);
+      const ex = proCart.find(c => (c.id != null && c.id === p.id) || c.name === p.name);
+      const inCart = ex ? ex.qty : 0;
+
+      let qty = want;
+      if (limit !== null) {
+        const room = Math.max(0, limit - inCart);
+        if (room === 0) { gone.push(p.name + ' (out of stock)'); return; }
+        if (want > room) { qty = room; capped.push(p.name + ' (only ' + limit + ' available)'); }
+      }
+      if (ex) { ex.qty += qty; if (ex.id == null) ex.id = p.id; }
+      else proCart.push({ id: p.id, name: p.name, price: p.price, qty });
+      added++;
+    });
+
+    saveProCart(); renderProCart();
+    if (added) openProCart();
+
+    let message = '';
+    if (!added) {
+      message = 'Nothing from that order could be added - ' +
+        (gone.length ? gone.join(', ') : 'those products are no longer available') + '.';
+    } else if (gone.length || capped.length) {
+      message = added + (added === 1 ? ' product was' : ' products were') + ' added to your cart.\n\n' +
+        (gone.length ? 'Not added: ' + gone.join(', ') + '\n' : '') +
+        (capped.length ? 'Reduced: ' + capped.join(', ') : '');
+    }
+    return { added, message };
+  }
+
   if (gated) {
-    proAuth = initProAuth(() => { renderProGrid(); renderProCart(); updateAccountBtn(); });
+    proAuth = initProAuth(
+      () => { renderProGrid(); renderProCart(); updateAccountBtn(); },
+      reorderIntoCart
+    );
     document.getElementById('krxAccountBtn')?.addEventListener('click', () => proAuth?.open());
     // Locked until we hear otherwise, so prices never flash up for a visitor
     // who turns out not to be signed in.
