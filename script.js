@@ -3807,6 +3807,16 @@ function fmtDate(ds) {
 /* ── Professional Orders (admin) ── */
 const _poStatusColor = { pending: '#F59E0B', confirmed: '#10B981', fulfilled: '#6366F1', cancelled: '#EF4444' };
 
+const _poShop = o => {
+  const b = String(o.brand || '').toLowerCase();
+  if (b === 'krx') return { label: 'KRX Pro', bg: '#FEF3C7', fg: '#92400E' };
+  if (b === 'bushbalm') return { label: 'Bushbalm', bg: '#FCE7F3', fg: '#9D174D' };
+  const inv = String(o.invoiceId || '').toUpperCase();
+  if (inv.includes('KRX')) return { label: 'KRX Pro', bg: '#FEF3C7', fg: '#92400E' };
+  if (inv.includes('BUSH')) return { label: 'Bushbalm', bg: '#FCE7F3', fg: '#9D174D' };
+  return { label: '\u2014', bg: '#F3F4F6', fg: '#6B7280' };
+};
+
 function renderProOrders(search = '') {
   const tbody = document.getElementById('poBody');
   if (!tbody) return;
@@ -3817,7 +3827,9 @@ function renderProOrders(search = '') {
     (o.name || '').toLowerCase().includes(q) ||
     (o.email || '').toLowerCase().includes(q) ||
     (o.phone || '').toLowerCase().includes(q) ||
-    (o.invoiceId || '').toLowerCase().includes(q)
+    (o.invoiceId || '').toLowerCase().includes(q) ||
+    (o.accountEmail || '').toLowerCase().includes(q) ||
+    _poShop(o).label.toLowerCase().includes(q)
   ) : all;
 
   const revenue = all
@@ -3833,19 +3845,21 @@ function renderProOrders(search = '') {
   if (countEl) countEl.textContent = `${filtered.length} order${filtered.length !== 1 ? 's' : ''}`;
 
   if (!filtered.length) {
-    tbody.innerHTML = `<tr><td colspan="8" style="text-align:center;padding:2rem;color:#9CA3AF;">${q ? 'No results found.' : 'No professional orders yet. They will appear here when a Professionals Only order is placed.'}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="9" style="text-align:center;padding:2rem;color:#9CA3AF;">${q ? 'No results found.' : 'No professional orders yet. They will appear here when a Professionals Only order is placed.'}</td></tr>`;
     return;
   }
 
   tbody.innerHTML = filtered.map(o => {
     const date = o.created ? new Date(o.created).toLocaleDateString('en-TT', { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
     const itemsSummary = (o.items || []).map(i => `${i.name} ×${i.qty}`).join(', ');
+    const shop = _poShop(o);
     const deliveryLabel = o.deliveryMethod === 'delivery'
       ? `Delivery — ${o.island === 'tobago' ? 'Tobago' : 'Trinidad'}`
       : 'Pickup at salon';
     return `<tr>
       <td data-label="Invoice" style="font-size:0.82rem;font-weight:700;color:var(--pink-dark);">${safe(o.invoiceId)}</td>
-      <td data-label="Client"><strong>${safe(o.name)}</strong><br><span style="font-size:0.78rem;color:#9CA3AF;">${safe(o.phone)} · ${safe(o.email || '—')}</span></td>
+      <td data-label="Shop"><span style="display:inline-block;padding:2px 8px;border-radius:10px;font-size:0.72rem;font-weight:700;background:${shop.bg};color:${shop.fg};white-space:nowrap;">${safe(shop.label)}</span></td>
+      <td data-label="Client"><strong>${safe(o.name)}</strong><br><span style="font-size:0.78rem;color:#9CA3AF;">${safe(o.phone)} · ${safe(o.email || '—')}</span>${o.accountEmail ? `<br><span style="font-size:0.72rem;color:#065F46;" title="The professional account this order was placed from">✓ ${safe(o.accountEmail)}</span>` : ''}</td>
       <td data-label="Items" style="font-size:0.8rem;max-width:220px;color:var(--text-light);">${safe(itemsSummary)}</td>
       <td data-label="Total" style="font-size:0.84rem;font-weight:700;color:#065F46;">TTD ${(o.total || 0).toLocaleString('en-TT', { minimumFractionDigits: 2 })}</td>
       <td data-label="Delivery" style="font-size:0.8rem;color:var(--text-light);">${safe(deliveryLabel)}${o.address ? `<br><span style="font-size:0.75rem;">${safe(o.address)}</span>` : ''}</td>
