@@ -4467,3 +4467,20 @@ tr.client-blocked td { background: #FFF1F1; }
   .shop-search-row .cart-btn { order: 2; margin-left: auto; padding: 10px 16px; }
   .shop-search-row .cart-btn + .cart-btn { margin-left: 0.5rem; }
 }
+
+/* Pack size, shown on its own line: a trade buyer orders by the case, so it
+   should not be buried mid-sentence in the description. */
+.pro-product-size {
+  display: inline-block;
+  margin: 0 0 0.5rem;
+  padding: 2px 8px;
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  background: var(--gold-light);
+  color: var(--gold-dark);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
