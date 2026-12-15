@@ -5,11 +5,10 @@
 import { fsRead, fsMutate, fsWrite, json, bad, clean, isEmail, isPhone , rateLimited, verifyProSession } from '../../_lib.js';
 import { PRO_PRICES } from '../../_proPrices.js';
 
-// The wholesale shop is closed to new orders. This is refused here as well as
-// on the page, because a cached page, a stale tab or a direct POST would
-// otherwise still store an order that nobody is watching for. Set this back to
-// false to reopen - nothing else below was changed.
-const SHOP_CLOSED = true;
+// Storefronts closed to new orders. Refused here as well as on the page,
+// because a cached page, a stale tab or a direct POST would otherwise still
+// store an order that nobody is watching for. Remove a brand to reopen it.
+const CLOSED_BRANDS = new Set(['bushbalm']);
 const SHOP_CLOSED_MESSAGE =
   'Our wholesale shop is closed to new orders just now. Please call us on ' +
   '1(868) 463-9306 or use the contact page and we will look after your order directly.';
@@ -30,7 +29,6 @@ const BRAND_PREFIX = {
 const GATED_BRANDS = new Set(['krx']);
 
 export async function onRequestPost({ request, env }) {
-  if (SHOP_CLOSED) return json({ ok: false, closed: true, error: SHOP_CLOSED_MESSAGE }, 503);
   if (rateLimited(request, 'order', 6)) return bad('Too many requests. Please wait a few minutes and try again.', 429);
 
   let body;
@@ -43,6 +41,10 @@ export async function onRequestPost({ request, env }) {
   const island = body.island === 'tobago' ? 'tobago' : 'trinidad';
   const address = clean(body.address, 500);
   const brand = Object.prototype.hasOwnProperty.call(BRAND_PREFIX, body.brand) ? body.brand : 'bushbalm';
+
+  if (CLOSED_BRANDS.has(brand)) {
+    return json({ ok: false, closed: true, error: SHOP_CLOSED_MESSAGE }, 503);
+  }
 
   // Gate the wholesale shop HERE. The page hides prices from signed-out
   // visitors, but that is only a courtesy - this is the control, because a
