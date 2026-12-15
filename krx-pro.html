@@ -13,7 +13,7 @@
   <meta http-equiv="X-Content-Type-Options" content="nosniff"/>
   <meta name="referrer" content="strict-origin-when-cross-origin"/>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' fill='%238B4F1C'/><text y='74' x='16' font-size='70' font-family='Georgia,serif' fill='%23C9A84C'>L</text></svg>"/>
-  <link rel="stylesheet" href="styles.css?v=34"/>
+  <link rel="stylesheet" href="styles.css?v=35"/>
   <script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
 </head>
 <body>
@@ -95,6 +95,20 @@
       </p>
     </div>
 
+    <div class="shop-search-row">
+      <div class="shop-search-field">
+        <svg class="shop-search-icon" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+          <circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path>
+        </svg>
+        <input type="search" id="krxSearch" placeholder="Search products, e.g. peel, booster, mask"
+               autocomplete="off" aria-label="Search products"/>
+        <button type="button" id="krxSearchClear" aria-label="Clear search" hidden>&#10005;</button>
+      </div>
+      <span class="shop-search-count" id="krxCount" role="status" aria-live="polite"></span>
+      <button class="cart-btn krx-account-btn" id="krxAccountBtn">Sign In</button>
+      <button class="cart-btn" id="openKrxCartBtn">Cart <span class="cart-count" id="krxCartCount" style="display:none;">0</span></button>
+    </div>
+
     <div class="shop-topbar">
       <div class="filter-tabs" id="krxFilters" style="margin-bottom:0;">
         <button class="filter-tab active" data-pro-cat="all">All Products</button>
@@ -109,11 +123,17 @@
         <button class="filter-tab" data-pro-cat="lip">Lip &amp; Mist</button>
         <button class="filter-tab" data-pro-cat="samples">Samples</button>
       </div>
-      <button class="cart-btn krx-account-btn" id="krxAccountBtn">Sign In</button>
-      <button class="cart-btn" id="openKrxCartBtn">Cart <span class="cart-count" id="krxCartCount" style="display:none;">0</span></button>
     </div>
 
     <div class="product-grid" id="krxProductGrid"></div>
+
+    <!-- Shown when a search or filter matches nothing. Without it the grid just
+         goes blank and the page looks broken. -->
+    <div class="shop-no-results" id="krxNoResults" hidden>
+      <h3>No products match</h3>
+      <p id="krxNoResultsMsg"></p>
+      <button type="button" class="btn btn-outline" id="krxResetFilters">Show all products</button>
+    </div>
 
     <p class="bh-partners">Lunas Esthetics &amp; Academy Ltd &nbsp;&times;&nbsp; KRX Aesthetics TT</p>
   </div>
@@ -282,7 +302,7 @@
   </div>
 </footer>
 
-<script src="script.js?v=50"></script>
+<script src="script.js?v=51"></script>
 
 </body>
 </html>

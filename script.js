@@ -2306,6 +2306,7 @@ function initProStore(cfg) {
   const PRO_PRODUCTS = cfg.products;
   // A gated storefront hides prices and ordering until an approved account is
   // signed in. Presentation only - api/public/order.js is the real gate.
+  const searchInput = cfg.ids.search ? document.getElementById(cfg.ids.search) : null;
   const gated = !!cfg.gated;
   const locked = () => gated && !_proAccount.canOrder;
   let proAuth = null;
@@ -2340,7 +2341,7 @@ function initProStore(cfg) {
       const n = proStockLevel(p.id, stock);
       const out = !lock && n !== null && n <= 0;
       return `
-    <div class="pro-product-card${out ? ' is-out' : ''}" data-cat="${p.cat || ''}">
+    <div class="pro-product-card${out ? ' is-out' : ''}" data-cat="${p.cat || ''}" data-find="${safe(((p.name || '') + ' ' + (p.shortDesc || '')).toLowerCase())}">
       <div class="pro-product-img">${p.image ? `<img src="${cfg.imageDir}/${p.image}" alt="${safe(p.name)}" loading="lazy"/>` : `<div class="pro-product-img-fallback">${PRO_ICON_BOTTLE}</div>`}</div>
       <div class="pro-product-body">
         <h3>${safe(p.name)}</h3>
@@ -2358,10 +2359,45 @@ function initProStore(cfg) {
     applyCatFilter();
   }
 
+  // Category and search apply together: picking a category while a search is
+  // typed narrows within that search rather than throwing it away.
   function applyCatFilter() {
-    grid.querySelectorAll('.pro-product-card').forEach(card => {
-      card.style.display = (activeCat === 'all' || card.dataset.cat === activeCat) ? '' : 'none';
+    const q = (searchInput ? searchInput.value : '').trim().toLowerCase();
+    const words = q ? q.split(/\s+/) : [];
+    const cards = grid.querySelectorAll('.pro-product-card');
+    let shown = 0;
+
+    cards.forEach(card => {
+      const catOk = activeCat === 'all' || card.dataset.cat === activeCat;
+      const hay = card.dataset.find || '';
+      // Every word must appear, so "blue peel" does not match every peel.
+      const textOk = !words.length || words.every(w => hay.includes(w));
+      const show = catOk && textOk;
+      card.style.display = show ? '' : 'none';
+      if (show) shown++;
     });
+
+    const clearBtn = $id('searchClear');
+    if (clearBtn) clearBtn.hidden = !q;
+
+    const countEl = $id('resultCount');
+    if (countEl) {
+      countEl.textContent = (!q && activeCat === 'all')
+        ? cards.length + ' products'
+        : 'Showing ' + shown + ' of ' + cards.length;
+    }
+
+    const empty = $id('noResults');
+    if (empty) {
+      empty.hidden = shown !== 0;
+      const msg = $id('noResultsMsg');
+      if (msg && shown === 0) {
+        msg.textContent = q
+          ? 'Nothing matches "' + q + '"' + (activeCat === 'all' ? '.' : ' in this category.')
+          : 'There is nothing in this category yet.';
+      }
+    }
+    if (grid) grid.style.display = shown === 0 ? 'none' : '';
   }
 
   // Shows who is signed in, and opens the account panel.
@@ -2405,6 +2441,34 @@ function initProStore(cfg) {
       applyCatFilter();
     });
   }
+
+  if (searchInput) {
+    searchInput.addEventListener('input', applyCatFilter);
+    // Escape clears the field, which is what the key does in a search box.
+    searchInput.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && searchInput.value) { searchInput.value = ''; applyCatFilter(); }
+      // The row is not a form, but Enter should not reload anything either.
+      if (e.key === 'Enter') e.preventDefault();
+    });
+    $id('searchClear')?.addEventListener('click', () => {
+      searchInput.value = '';
+      applyCatFilter();
+      searchInput.focus();
+    });
+  }
+
+  // The empty state's way back: clears BOTH the search and the category, since
+  // either one alone may be what is hiding everything.
+  $id('resetFilters')?.addEventListener('click', () => {
+    if (searchInput) searchInput.value = '';
+    activeCat = 'all';
+    if (filterWrap) {
+      filterWrap.querySelectorAll('.filter-tab').forEach(t => t.classList.remove('active'));
+      filterWrap.querySelector('[data-pro-cat="all"]')?.classList.add('active');
+    }
+    applyCatFilter();
+    searchInput?.focus();
+  });
 
   let proCart = JSON.parse(localStorage.getItem(cfg.storageKey) || '[]');
   function saveProCart() { localStorage.setItem(cfg.storageKey, JSON.stringify(proCart)); }
@@ -2691,6 +2755,8 @@ initProStore({
     openCheckout: 'openKrxCheckoutBtn', modal: 'krxCheckoutModal',
     form: 'krxCheckoutForm', modalClose: 'krxCheckoutModalClose',
     cancel: 'krxCheckoutCancel', success: 'krxOrderSuccess',
+    search: 'krxSearch', searchClear: 'krxSearchClear', resultCount: 'krxCount',
+    noResults: 'krxNoResults', noResultsMsg: 'krxNoResultsMsg', resetFilters: 'krxResetFilters',
   },
 });
 

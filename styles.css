@@ -4401,3 +4401,69 @@ tr.client-blocked td { background: #FFF1F1; }
 }
 .shop-topbar .filter-tabs + .krx-account-btn { margin-left: auto; }
 .shop-topbar .krx-account-btn + .cart-btn { margin-left: 0.5rem; }
+
+/* ── Shop search + empty state ── */
+.shop-search-row {
+  display: flex; align-items: center; gap: 1rem;
+  flex-wrap: wrap; margin-bottom: 1rem;
+}
+.shop-search-field {
+  position: relative; flex: 1 1 320px; min-width: 0;
+  display: flex; align-items: center;
+}
+.shop-search-field .shop-search-icon {
+  position: absolute; left: 14px;
+  width: 18px; height: 18px;
+  stroke: var(--text-light); pointer-events: none;
+}
+.shop-search-field input {
+  width: 100%;
+  padding: 12px 42px 12px 42px;
+  border: 2px solid var(--border);
+  border-radius: 2px;
+  background: var(--white);
+  font-family: var(--font-body); font-size: 0.9rem; color: var(--text);
+  transition: var(--transition);
+}
+.shop-search-field input:focus {
+  outline: none; border-color: var(--gold);
+}
+.shop-search-field input::placeholder { color: var(--text-light); opacity: 0.8; }
+/* The native clear affordance would sit on top of our own button. */
+.shop-search-field input::-webkit-search-cancel-button { display: none; }
+.shop-search-field button {
+  position: absolute; right: 8px;
+  width: 28px; height: 28px;
+  display: flex; align-items: center; justify-content: center;
+  border: none; background: transparent; cursor: pointer;
+  color: var(--text-light); font-size: 0.9rem; line-height: 1;
+}
+.shop-search-field button:hover { color: var(--text); }
+/* display:flex above beats the hidden attribute, which only sets display:none
+   at user-agent strength - without this the clear button never disappears. */
+.shop-search-field button[hidden] { display: none; }
+.shop-search-count {
+  font-size: 0.82rem; font-weight: 700; letter-spacing: 0.04em;
+  text-transform: uppercase; color: var(--text-light);
+  flex: 0 0 auto; margin-left: auto;
+}
+.shop-search-row .cart-btn { flex: 0 0 auto; }
+.shop-no-results {
+  text-align: center; padding: 3.5rem 1.25rem;
+  border: 1px dashed var(--border); border-radius: 2px;
+  background: var(--pink-bg);
+}
+.shop-no-results h3 { margin: 0 0 0.5rem; }
+.shop-no-results p { color: var(--text-light); margin: 0 0 1.5rem; }
+/* .btn-outline is built for dark hero sections, so it needs darkening here. */
+.shop-no-results .btn-outline { color: var(--pink-dark); border-color: var(--pink-dark); }
+.shop-no-results .btn-outline:hover { background: var(--pink-dark); color: var(--white); }
+/* On a phone the field takes its own row, with the count and the two buttons
+   sharing the row beneath it. */
+@media (max-width: 640px) {
+  .shop-search-row { gap: 0.6rem; }
+  .shop-search-field { flex: 1 1 100%; }
+  .shop-search-count { margin-left: 0; order: 1; }
+  .shop-search-row .cart-btn { order: 2; margin-left: auto; padding: 10px 16px; }
+  .shop-search-row .cart-btn + .cart-btn { margin-left: 0.5rem; }
+}
