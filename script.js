@@ -2746,7 +2746,7 @@ function initProStore(cfg) {
       // The server prices the order from its own catalogue, allocates the invoice
       // number atomically and stores the record. The browser is not trusted with
       // prices, totals or invoice numbering.
-      let order = null, orderErr = null, orderStock = null;
+      let order = null, orderErr = null, orderStock = null, serverEmailed = false;
       try {
         const _r = await fetch(`${_API}/public/order`, {
           method: 'POST',
@@ -2759,7 +2759,7 @@ function initProStore(cfg) {
           }),
         });
         const _b = await _r.json().catch(() => null);
-        if (_r.ok && _b && _b.ok) { order = _b.order; orderStock = _b.stock || null; }
+        if (_r.ok && _b && _b.ok) { order = _b.order; orderStock = _b.stock || null; serverEmailed = !!_b.emailed; }
         else {
           orderErr = (_b && _b.error) || "We couldn't confirm your order with our server — nothing was saved. Please try again, or call us on 1(868) 463-9306.";
           // The wholesale gate refused us: either not signed in (401) or not
@@ -2811,11 +2811,15 @@ function initProStore(cfg) {
       const toast = $id('success');
       if (toast) { toast.style.display = 'block'; setTimeout(() => toast.style.display = 'none', 7000); }
 
-      // Fire-and-forget, after the shopper has been told the order went through.
-      try { Promise.resolve(sendProBusinessEmail(order)).catch(err => console.error('Pro order business email failed:', err)); }
-      catch (err) { console.error('Pro order business email failed:', err); }
-      try { Promise.resolve(sendProClientEmail(order)).catch(err => console.error('Pro order client email failed:', err)); }
-      catch (err) { console.error('Pro order client email failed:', err); }
+      // The server sends both notifications itself when it has a mail provider
+      // configured, which survives the tab being closed. Only fall back to
+      // sending from here when it tells us it did not.
+      if (!serverEmailed) {
+        try { Promise.resolve(sendProBusinessEmail(order)).catch(err => console.error('Pro order business email failed:', err)); }
+        catch (err) { console.error('Pro order business email failed:', err); }
+        try { Promise.resolve(sendProClientEmail(order)).catch(err => console.error('Pro order client email failed:', err)); }
+        catch (err) { console.error('Pro order client email failed:', err); }
+      }
     } catch (err) {
       console.error('Pro order failed:', err);
       alert('Something went wrong sending your order. Please try again or contact us directly.');

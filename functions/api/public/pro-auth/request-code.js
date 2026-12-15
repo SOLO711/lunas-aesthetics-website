@@ -9,7 +9,8 @@
 // private information. The real state is only revealed after the code proves
 // the caller owns the mailbox.
 import { fsMutate, json, bad, clean, isEmail, isPhone, rateLimited,
-         normEmail, hashLoginCode, newLoginCode, sendEmail } from '../../../_lib.js';
+         normEmail, hashLoginCode, newLoginCode } from '../../../_lib.js';
+import { sendMail, loginCodeEmail } from '../../../_mail.js';
 
 const CODE_TTL_MS = 10 * 60 * 1000;   // 10 minutes
 const RESEND_GAP_MS = 60 * 1000;      // no more than one code a minute per address
@@ -79,10 +80,12 @@ export async function onRequestPost({ request, env }) {
   // Create the account on first contact. Never downgrade an existing one, and
   // never let a later request blank out details the salon has already seen.
   let blocked = false;
+  let knownName = name;
   await fsMutate(env, 'pro_accounts', acc => {
     if (!acc || typeof acc !== 'object' || Array.isArray(acc)) return false;
     const cur = acc[email];
     if (cur && cur.status === 'blocked') { blocked = true; return false; }
+    if (!knownName && cur && cur.name) knownName = cur.name;
     if (!cur) {
       acc[email] = {
         email, name, business, licence, phone,
@@ -99,11 +102,19 @@ export async function onRequestPost({ request, env }) {
 
   if (blocked) return OK();                     // say nothing to a blocked address
 
-  const sent = await sendEmail(env, env.EMAILJS_CODE_TEMPLATE_ID, {
-    to_email: email,
-    to_name: name || email,
-    code,
-    expires_minutes: String(CODE_TTL_MS / 60000),
+  const minutes = String(CODE_TTL_MS / 60000);
+  const built = loginCodeEmail({ code, name: knownName || '', minutes });
+  const sent = await sendMail(env, {
+    to: email,
+    toName: name || email,
+    subject: built.subject,
+    html: built.html,
+    text: built.text,
+    // Only used if the account is still on EmailJS rather than Resend.
+    emailjs: {
+      templateId: env.EMAILJS_CODE_TEMPLATE_ID,
+      params: { to_email: email, to_name: name || email, code, expires_minutes: minutes },
+    },
   });
 
   if (!sent.ok) {

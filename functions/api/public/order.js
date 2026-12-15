@@ -4,6 +4,7 @@
 // totals, and the invoice number is allocated atomically.
 import { fsRead, fsMutate, fsWrite, json, bad, clean, isEmail, isPhone , rateLimited, verifyProSession } from '../../_lib.js';
 import { PRO_PRICES } from '../../_proPrices.js';
+import { sendMail, mailProvider, proOrderClientEmail, proOrderBusinessEmail } from '../../_mail.js';
 
 // Storefronts closed to new orders. Refused here as well as on the page,
 // because a cached page, a stale tab or a direct POST would otherwise still
@@ -28,7 +29,7 @@ const BRAND_PREFIX = {
 // The KRX range is wholesale and deliberately not open to the public.
 const GATED_BRANDS = new Set(['krx']);
 
-export async function onRequestPost({ request, env }) {
+export async function onRequestPost({ request, env, waitUntil }) {
   if (rateLimited(request, 'order', 6)) return bad('Too many requests. Please wait a few minutes and try again.', 429);
 
   let body;
@@ -207,5 +208,29 @@ export async function onRequestPost({ request, env }) {
   const lv = (reserved.value && reserved.value.levels) || {};
   for (const it of items) if (lv[String(it.id)] !== undefined) stockAfter[it.id] = lv[String(it.id)];
 
-  return json({ ok: true, order, stock: stockAfter });
+  // Notify from here rather than from the browser. The old arrangement fired
+  // the two emails from the shopper's page after checkout, so closing the tab
+  // lost them. These are still best-effort: the order is already saved, and
+  // the admin panel is the record that matters, so a mail failure is logged
+  // and never shown to the shopper or allowed to fail the order.
+  let emailed = false;
+  if (mailProvider(env)) {
+    emailed = true;
+    const notify = (async () => {
+      const to = (env.MAIL_TO_SALON && String(env.MAIL_TO_SALON).trim()) || 'lunasesthetics@gmail.com';
+      const biz = proOrderBusinessEmail(order);
+      const r1 = await sendMail(env, { to, subject: biz.subject, html: biz.html, text: biz.text });
+      if (!r1.ok) console.error('[order] salon notification failed:', r1.reason);
+      if (order.email) {
+        const cl = proOrderClientEmail(order);
+        const r2 = await sendMail(env, { to: order.email, subject: cl.subject, html: cl.html, text: cl.text });
+        if (!r2.ok) console.error('[order] customer confirmation failed:', r2.reason);
+      }
+    })().catch(e => console.error('[order] notification error:', e && e.message));
+    if (typeof waitUntil === 'function') waitUntil(notify);
+  }
+
+  // emailed tells the browser the server has this covered, so it does not
+  // also send its own copy through EmailJS and double up.
+  return json({ ok: true, order, stock: stockAfter, emailed });
 }
