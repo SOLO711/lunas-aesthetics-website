@@ -5,10 +5,20 @@
 import { fsRead, fsMutate, fsWrite, json, bad, clean, isEmail, isPhone , rateLimited } from '../../_lib.js';
 import { PRO_PRICES } from '../../_proPrices.js';
 
+// The wholesale shop is closed to new orders. This is refused here as well as
+// on the page, because a cached page, a stale tab or a direct POST would
+// otherwise still store an order that nobody is watching for. Set this back to
+// false to reopen - nothing else below was changed.
+const SHOP_CLOSED = true;
+const SHOP_CLOSED_MESSAGE =
+  'Our wholesale shop is closed to new orders just now. Please call us on ' +
+  '1(868) 463-9306 or use the contact page and we will look after your order directly.';
+
 const SHIP_TRINIDAD = 50;
 const SHIP_TOBAGO = 70;
 
 export async function onRequestPost({ request, env }) {
+  if (SHOP_CLOSED) return json({ ok: false, closed: true, error: SHOP_CLOSED_MESSAGE }, 503);
   if (rateLimited(request, 'order', 6)) return bad('Too many requests. Please wait a few minutes and try again.', 429);
 
   let body;
