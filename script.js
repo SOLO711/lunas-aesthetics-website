@@ -4726,6 +4726,12 @@ function renderShopAccounts() {
     if (st === 'blocked') {
       actions += '<button class="btn-admin btn-admin-ghost" data-acc-unblock="' + e + '" style="padding:0.3rem 0.7rem;font-size:0.78rem;">Unblock</button>';
     }
+    // Deleting is offered only once somebody is NOT approved. An active
+    // wholesale customer therefore cannot be wiped by one stray click -
+    // Chel-C has to revoke them first, which is a deliberate second step.
+    if (st !== 'approved') {
+      actions += ' <button class="btn-admin btn-admin-ghost" data-acc-del="' + e + '" style="padding:0.3rem 0.7rem;font-size:0.78rem;color:#a33;">Delete</button>';
+    }
     const who = a.business
       ? '<strong>' + safe(a.business) + '</strong>' + (a.name ? '<br><span style="font-size:0.82rem;color:var(--text-light);">' + safe(a.name) + '</span>' : '')
       : (a.name ? '<strong>' + safe(a.name) + '</strong>' : '<span style="color:var(--text-light);">—</span>');
@@ -4764,6 +4770,25 @@ async function _shSetAccountStatus(email, status) {
   return false;
 }
 
+// Same read-merge-write as a status change: a sign-up that lands while she is
+// deleting somebody else must not be swept away with it.
+async function _shDeleteAccount(email) {
+  const key = String(email || '').trim().toLowerCase();
+  if (!key) return false;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const fresh = await _fsGet('pro_accounts');
+    const base = (fresh && typeof fresh === 'object' && !Array.isArray(fresh)) ? fresh : {};
+    const next = Object.assign({}, base);
+    delete next[key];
+    if (await _fsSet('pro_accounts', next)) {
+      _shAccounts = next;
+      localStorage.setItem('lunas_pro_accounts', JSON.stringify(next));
+      return true;
+    }
+  }
+  return false;
+}
+
 (function _wireShopAccounts() {
   const onReady = () => {
     document.getElementById('shAccSearch')?.addEventListener('input', renderShopAccounts);
@@ -4784,12 +4809,30 @@ async function _shSetAccountStatus(email, status) {
 
     // Delegated: the table is rewritten on every render.
     document.getElementById('shAccBody')?.addEventListener('click', async e => {
-      const btn = e.target.closest('[data-acc-approve],[data-acc-reject],[data-acc-block],[data-acc-unblock]');
+      const btn = e.target.closest('[data-acc-approve],[data-acc-reject],[data-acc-block],[data-acc-unblock],[data-acc-del]');
       if (!btn) return;
       const d = btn.dataset;
-      const email = d.accApprove || d.accReject || d.accBlock || d.accUnblock;
+      const email = d.accApprove || d.accReject || d.accBlock || d.accUnblock || d.accDel;
       const acc = _shAccounts[email] || {};
       const who = acc.business || acc.name || email;
+
+      if (d.accDel) {
+        // Spell out the two things that are easy to get wrong: their past
+        // orders survive, and deleting is not a way to keep somebody out.
+        const wasBlocked = (acc.status || 'pending') === 'blocked';
+        const ask = 'Delete ' + who + ' (' + email + ') from this list?\n\n' +
+          'This clears the sign-up only. Any orders they have already placed stay in Professional Orders.\n\n' +
+          (wasBlocked
+            ? 'They are currently REVOKED. Deleting them lifts that - they could sign up again and land back in your waiting list. Leave them revoked if you want them kept out.'
+            : 'Nothing stops them signing up again with the same email.');
+        if (!confirm(ask)) return;
+        btn.disabled = true;
+        const gone = await _shDeleteAccount(email);
+        btn.disabled = false;
+        if (!gone) { alert('⚠️ That account was NOT deleted — check your connection and try again.'); return; }
+        renderShopAccounts();
+        return;
+      }
 
       let status, ask;
       if (d.accApprove) {
