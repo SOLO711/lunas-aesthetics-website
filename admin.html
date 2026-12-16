@@ -8,7 +8,7 @@
   <meta name="referrer" content="no-referrer"/>
   <meta name="robots" content="noindex, nofollow"/>
   <title>Admin | Luna's Esthetics</title>
-  <link rel="stylesheet" href="styles.css?v=36"/>
+  <link rel="stylesheet" href="styles.css?v=37"/>
 </head>
 <body class="admin-page">
 
@@ -574,6 +574,62 @@
           <table class="data-table">
             <thead><tr><th>Business / Name</th><th>Email</th><th>Licence</th><th>Phone</th><th>Signed up</th><th>Status</th><th>Action</th></tr></thead>
             <tbody id="shAccBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="admin-card">
+        <div class="admin-card-head">
+          <h3>Discount codes</h3>
+          <span id="shDiscNote" style="font-size:0.82rem;color:#9CA3AF;"></span>
+        </div>
+        <div class="admin-card-body">
+          <p style="font-size:0.86rem;color:var(--text-light);margin:0 0 1rem;line-height:1.6;">
+            Make a code and give it to a client. They type it at checkout and the discount comes
+            off the products &mdash; never off the delivery charge. Leave a limit at 0 for no limit.
+          </p>
+
+          <div class="disc-form">
+            <div>
+              <label>Code</label>
+              <input type="text" id="shDiscCode" placeholder="KRX10" maxlength="40" autocomplete="off"/>
+            </div>
+            <div>
+              <label>Type</label>
+              <select id="shDiscType">
+                <option value="percent">% off</option>
+                <option value="fixed">TTD off</option>
+              </select>
+            </div>
+            <div>
+              <label>Amount</label>
+              <input type="number" id="shDiscValue" min="0" step="0.01" placeholder="10"/>
+            </div>
+            <div>
+              <label>Min order</label>
+              <input type="number" id="shDiscMin" min="0" step="0.01" placeholder="0"/>
+            </div>
+            <div>
+              <label>Max uses</label>
+              <input type="number" id="shDiscMax" min="0" step="1" placeholder="0"/>
+            </div>
+            <div>
+              <label>Expires</label>
+              <input type="date" id="shDiscExpires"/>
+            </div>
+            <div>
+              <label>Note</label>
+              <input type="text" id="shDiscNoteIn" placeholder="e.g. Ada Spa launch offer" maxlength="80"/>
+            </div>
+            <div class="disc-form-action">
+              <button class="btn-admin btn-admin-pink" id="shDiscAddBtn">Add code</button>
+            </div>
+          </div>
+          <p class="disc-msg" id="shDiscMsg" hidden></p>
+
+          <table class="data-table" style="margin-top:1.25rem;">
+            <thead><tr><th>Code</th><th>Discount</th><th>Min order</th><th>Used</th><th>Expires</th><th>Note</th><th>Status</th><th>Action</th></tr></thead>
+            <tbody id="shDiscBody"></tbody>
           </table>
         </div>
       </div>
@@ -1296,6 +1352,6 @@
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
-<script src="script.js?v=52"></script>
+<script src="script.js?v=53"></script>
 </body>
 </html>

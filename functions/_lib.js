@@ -16,7 +16,7 @@ export const PUBLIC_KEYS = ['services', 'specials', 'courses', 'blocked_dates', 
 
 // Documents whose contents are irreplaceable; a write that shrinks one of these
 // dramatically is refused as a safety net against the 2026-08-30 wipe class of bug.
-export const GUARDED_KEYS = ['bookings', 'clients', 'course_enrollments', 'pro_orders', 'pro_accounts'];
+export const GUARDED_KEYS = ['bookings', 'clients', 'course_enrollments', 'pro_orders', 'pro_accounts', 'pro_discounts'];
 
 const SESSION_COOKIE = 'lunas_session';
 const SESSION_TTL_MS = 8 * 60 * 60 * 1000; // 8 hours

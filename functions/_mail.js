@@ -145,12 +145,21 @@ function itemRows(items) {
     </tr>`).join('');
 }
 
+const PAYMENT_LABEL = {
+  cash: 'Cash on pick-up',
+  transfer: 'Bank transfer',
+  card: 'Card payment',
+};
+
 function totalsBlock(order) {
   const ship = Number(order.shipping) || 0;
+  const disc = Number(order.discount) || 0;
   const sub = (order.items || []).reduce((s, i) => s + Number(i.price) * Number(i.qty), 0);
   return `
     <tr><td colspan="2" style="padding:9px 0 0;font:400 14px/1.4 Helvetica,Arial,sans-serif;color:#7A5A3A;">Subtotal</td>
         <td style="padding:9px 0 0;font:400 14px/1.4 Helvetica,Arial,sans-serif;color:#2C1800;text-align:right;">TTD ${sub.toFixed(2)}</td></tr>
+    ${disc > 0 ? `<tr><td colspan="2" style="padding:4px 0;font:400 14px/1.4 Helvetica,Arial,sans-serif;color:#7A5A3A;">Discount${order.discountCode ? ' (' + esc(order.discountCode) + ')' : ''}</td>
+        <td style="padding:4px 0;font:400 14px/1.4 Helvetica,Arial,sans-serif;color:#8B4F1C;text-align:right;">- TTD ${disc.toFixed(2)}</td></tr>` : ''}
     <tr><td colspan="2" style="padding:4px 0;font:400 14px/1.4 Helvetica,Arial,sans-serif;color:#7A5A3A;">${ship ? 'Delivery' : 'Pickup'}</td>
         <td style="padding:4px 0;font:400 14px/1.4 Helvetica,Arial,sans-serif;color:#2C1800;text-align:right;">${ship ? 'TTD ' + ship.toFixed(2) : 'Free'}</td></tr>
     <tr><td colspan="2" style="padding:9px 0 0;border-top:1px solid #E0CEAD;font:700 15px/1.4 Helvetica,Arial,sans-serif;color:#2C1800;">Total</td>
@@ -168,7 +177,7 @@ export function proOrderClientEmail(order) {
       Thank you ${who}. Your wholesale order is in and we will be in touch to confirm it.
     </p>
     <p style="margin:0 0 16px;font:400 14px/1.6 Helvetica,Arial,sans-serif;color:#7A5A3A;">
-      Order <strong style="color:#8B4F1C;">${esc(order.invoiceId)}</strong><br>${deliveryLine(order)}
+      Order <strong style="color:#8B4F1C;">${esc(order.invoiceId)}</strong><br>${deliveryLine(order)}${order.paymentMethod ? '<br>Paying by: ' + esc(PAYMENT_LABEL[order.paymentMethod] || order.paymentMethod) : ''}
     </p>
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 18px;">
       ${itemRows(order.items)}${totalsBlock(order)}
@@ -198,7 +207,7 @@ export function proOrderBusinessEmail(order) {
     <p style="margin:0 0 16px;font:400 14px/1.6 Helvetica,Arial,sans-serif;color:#7A5A3A;">
       ${esc(order.phone || '')}${order.email ? ' &middot; ' + esc(order.email) : ''}<br>
       ${order.accountEmail ? 'Account: ' + esc(order.accountEmail) + '<br>' : ''}
-      ${deliveryLine(order)}
+      ${deliveryLine(order)}${order.paymentMethod ? '<br><strong>Paying by: ' + esc(PAYMENT_LABEL[order.paymentMethod] || order.paymentMethod) + '</strong>' : ''}
     </p>
     <p style="margin:0;font:400 13px/1.65 Helvetica,Arial,sans-serif;color:#7A5A3A;">
       Stock has already been reduced. Confirm or cancel it in the admin panel.

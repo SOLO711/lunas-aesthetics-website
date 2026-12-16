@@ -627,7 +627,7 @@ async function _syncKeys(keys) {
 async function _syncAllAdminData() {
   await _syncKeys(['services', 'specials', 'courses', 'bookings', 'clients', 'inventory',
     'blocked_dates', 'manual_events', 'course_enrollments', 'pro_orders', 'pro_order_counter',
-    'pro_stock', 'pro_accounts']);
+    'pro_stock', 'pro_accounts', 'pro_discounts']);
 }
 
 (async function _syncOnLoad() {
@@ -2608,6 +2608,7 @@ function initProStore(cfg) {
         <button type="button" class="cart-remove" data-remove="${i}">✕</button>
       </div>`).join('');
     if (subtotalEl) subtotalEl.textContent = `TTD ${proCartSubtotal().toFixed(2)}`;
+    updateCheckoutTotals();
   }
 
   grid.addEventListener('click', e => {
@@ -2677,17 +2678,92 @@ function initProStore(cfg) {
     return islandSelect?.value === 'tobago' ? 70 : 50;
   }
 
+  // An applied discount, as the SERVER calculated it. Held here only to show
+  // the shopper; the order endpoint works it out again from the stored code,
+  // so editing this in the console changes the display and nothing else.
+  let appliedDiscount = null;   // { code, amount }
+
+  function showDiscountMsg(text, good) {
+    const el = document.getElementById('pcDiscountMsg');
+    if (!el) return;
+    el.textContent = text || '';
+    el.hidden = !text;
+    el.classList.toggle('is-good', !!good);
+  }
+
   function updateCheckoutTotals() {
     const subtotal = proCartSubtotal();
     const shipping = currentShipping();
-    const total = subtotal + shipping;
+    // A discount is only valid for the basket it was checked against, so drop
+    // it if the cart has changed since.
+    if (appliedDiscount && appliedDiscount.subtotal !== subtotal) {
+      appliedDiscount = null;
+      showDiscountMsg('Your cart changed - please apply the code again.', false);
+    }
+    const discount = appliedDiscount ? appliedDiscount.amount : 0;
+    const total = Math.max(0, subtotal - discount + shipping);
     const subEl  = document.getElementById('pcSubtotal');
     const shipEl = document.getElementById('pcShipping');
     const totEl  = document.getElementById('pcTotal');
+    const dRow   = document.getElementById('pcDiscountRow');
+    const dAmt   = document.getElementById('pcDiscountAmt');
+    const dLab   = document.getElementById('pcDiscountLabel');
     if (subEl)  subEl.textContent  = `TTD ${subtotal.toFixed(2)}`;
     if (shipEl) shipEl.textContent = `TTD ${shipping.toFixed(2)}`;
     if (totEl)  totEl.textContent  = `TTD ${total.toFixed(2)}`;
+    if (dRow)   dRow.hidden = !discount;
+    if (dAmt)   dAmt.textContent = `- TTD ${discount.toFixed(2)}`;
+    if (dLab && appliedDiscount) dLab.textContent = `Discount (${appliedDiscount.code})`;
   }
+
+  // Cash only makes sense when the customer is collecting, so it is removed
+  // rather than left there to produce an order nobody can fulfil.
+  function togglePaymentOptions() {
+    const isDelivery = document.querySelector('input[name="pcDelivery"]:checked')?.value === 'delivery';
+    const cashWrap = document.getElementById('pcPayCashWrap');
+    if (!cashWrap) return;
+    cashWrap.hidden = isDelivery;
+    const cash = cashWrap.querySelector('input');
+    if (isDelivery && cash && cash.checked) {
+      cash.checked = false;
+      const transfer = document.querySelector('input[name="pcPayment"][value="transfer"]');
+      if (transfer) transfer.checked = true;
+    }
+  }
+
+  document.getElementById('pcDiscountApply')?.addEventListener('click', async () => {
+    const input = document.getElementById('pcDiscountCode');
+    const btn = document.getElementById('pcDiscountApply');
+    const code = (input?.value || '').trim();
+    if (!code) { showDiscountMsg('Enter a code first.', false); return; }
+    btn.disabled = true; btn.textContent = 'Checking...';
+    try {
+      const r = await fetch('/api/public/check-discount', {
+        method: 'POST', credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          code,
+          items: proCart.map(i => ({ id: i.id, qty: i.qty })),
+          deliveryMethod: document.querySelector('input[name="pcDelivery"]:checked')?.value,
+          island: document.getElementById('pcIsland')?.value,
+        }),
+      });
+      const b = await r.json().catch(() => null);
+      if (r.ok && b && b.ok) {
+        appliedDiscount = { code: b.code, amount: b.discount, subtotal: b.subtotal };
+        if (input) input.value = b.code;
+        showDiscountMsg(`Code applied - TTD ${Number(b.discount).toFixed(2)} off.`, true);
+      } else {
+        appliedDiscount = null;
+        showDiscountMsg((b && b.error) || "We couldn't check that code.", false);
+      }
+    } catch (e) {
+      appliedDiscount = null;
+      showDiscountMsg("We couldn't reach our server to check that code.", false);
+    }
+    btn.disabled = false; btn.textContent = 'Apply';
+    updateCheckoutTotals();
+  });
 
   function toggleDeliveryFields() {
     const delivery = document.querySelector('input[name="pcDelivery"]:checked')?.value;
@@ -2696,6 +2772,7 @@ function initProStore(cfg) {
     if (addressWrap) addressWrap.style.display = isDelivery ? '' : 'none';
     const addrInput = document.getElementById('pcAddress');
     if (addrInput) addrInput.required = isDelivery;
+    togglePaymentOptions();
     updateCheckoutTotals();
   }
 
@@ -2755,6 +2832,9 @@ function initProStore(cfg) {
             brand: cfg.brand,
             name: pcName, email: pcEmail, phone: pcPhone,
             deliveryMethod, island, address: pcAddress,
+            paymentMethod: document.querySelector('input[name="pcPayment"]:checked')?.value || null,
+            discountCode: appliedDiscount ? appliedDiscount.code : '',
+            agreed: !!document.getElementById('pcAgree')?.checked,
             items: proCart.map(i => ({ id: i.id, name: i.name, qty: i.qty })),
           }),
         });
@@ -2762,6 +2842,13 @@ function initProStore(cfg) {
         if (_r.ok && _b && _b.ok) { order = _b.order; orderStock = _b.stock || null; serverEmailed = !!_b.emailed; }
         else {
           orderErr = (_b && _b.error) || "We couldn't confirm your order with our server — nothing was saved. Please try again, or call us on 1(868) 463-9306.";
+          // The code stopped being valid between applying it and ordering -
+          // used up, expired, or switched off. Drop it and let them retry.
+          if (_b && _b.badDiscount) {
+            appliedDiscount = null;
+            updateCheckoutTotals();
+            showDiscountMsg(_b.error, false);
+          }
           // The wholesale gate refused us: either not signed in (401) or not
           // approved yet (403). Re-check who we are and say so plainly.
           if (_r.status === 401 || _r.status === 403) {
@@ -2806,6 +2893,11 @@ function initProStore(cfg) {
       }
 
       proCart = []; saveProCart(); renderProCart();
+      appliedDiscount = null;
+      const dCode = document.getElementById('pcDiscountCode'); if (dCode) dCode.value = '';
+      showDiscountMsg('', false);
+      updateCheckoutTotals();
+      const agreeBox = document.getElementById('pcAgree'); if (agreeBox) agreeBox.checked = false;
       checkoutModal?.classList.remove('open');
       closeProCart();
       const toast = $id('success');
@@ -3811,6 +3903,8 @@ function fmtDate(ds) {
 /* ── Professional Orders (admin) ── */
 const _poStatusColor = { pending: '#F59E0B', confirmed: '#10B981', fulfilled: '#6366F1', cancelled: '#EF4444' };
 
+const _PO_PAYMENT = { cash: 'Cash on pick-up', transfer: 'Bank transfer', card: 'Card payment' };
+
 const _poShop = o => {
   const b = String(o.brand || '').toLowerCase();
   if (b === 'krx') return { label: 'KRX Pro', bg: '#FEF3C7', fg: '#92400E' };
@@ -3865,8 +3959,8 @@ function renderProOrders(search = '') {
       <td data-label="Shop"><span style="display:inline-block;padding:2px 8px;border-radius:10px;font-size:0.72rem;font-weight:700;background:${shop.bg};color:${shop.fg};white-space:nowrap;">${safe(shop.label)}</span></td>
       <td data-label="Client"><strong>${safe(o.name)}</strong><br><span style="font-size:0.78rem;color:#9CA3AF;">${safe(o.phone)} · ${safe(o.email || '—')}</span>${o.accountEmail ? `<br><span style="font-size:0.72rem;color:#065F46;" title="The professional account this order was placed from">✓ ${safe(o.accountEmail)}</span>` : ''}</td>
       <td data-label="Items" style="font-size:0.8rem;max-width:220px;color:var(--text-light);">${safe(itemsSummary)}</td>
-      <td data-label="Total" style="font-size:0.84rem;font-weight:700;color:#065F46;">TTD ${(o.total || 0).toLocaleString('en-TT', { minimumFractionDigits: 2 })}</td>
-      <td data-label="Delivery" style="font-size:0.8rem;color:var(--text-light);">${safe(deliveryLabel)}${o.address ? `<br><span style="font-size:0.75rem;">${safe(o.address)}</span>` : ''}</td>
+      <td data-label="Total" style="font-size:0.84rem;font-weight:700;color:#065F46;">TTD ${(o.total || 0).toLocaleString('en-TT', { minimumFractionDigits: 2 })}${Number(o.discount) > 0 ? `<br><span style="font-size:0.72rem;font-weight:400;color:var(--pink-dark);">${safe(o.discountCode || 'discount')} &minus;TTD ${Number(o.discount).toFixed(2)}</span>` : ''}</td>
+      <td data-label="Delivery" style="font-size:0.8rem;color:var(--text-light);">${safe(deliveryLabel)}${o.address ? `<br><span style="font-size:0.75rem;">${safe(o.address)}</span>` : ''}${o.paymentMethod ? `<br><span style="font-size:0.75rem;color:var(--text);font-weight:600;">${safe(_PO_PAYMENT[o.paymentMethod] || o.paymentMethod)}</span>` : ''}</td>
       <td data-label="Date" style="font-size:0.82rem;color:var(--text-light);">${date}</td>
       <td data-label="Status">
         <select class="po-status-sel" data-id="${o.id}" style="font-size:0.8rem;padding:4px 8px;border:1px solid var(--border);border-radius:6px;color:${_poStatusColor[o.status]||'#374151'};font-weight:600;background:#fff;">
@@ -4418,6 +4512,131 @@ function _shBuildMonths(orders) {
    somebody order, and api/public/order.js rechecks it on every single order,
    so revoking takes effect immediately. */
 
+let _shDiscounts = {};
+
+/* ── Discount codes ──
+   Chel-C makes a code here; the shopper types it at checkout. The server
+   re-checks and re-applies it when the order is placed, so nothing here
+   decides what anybody is actually charged. */
+const _shDiscLabel = e =>
+  e && e.type === 'percent' ? `${Number(e.value) || 0}% off` : `TTD ${(Number(e && e.value) || 0).toFixed(2)} off`;
+
+function _shDiscMsg(text, good) {
+  const el = document.getElementById('shDiscMsg');
+  if (!el) return;
+  el.textContent = text || '';
+  el.hidden = !text;
+  el.classList.toggle('is-good', !!good);
+}
+
+function renderShopDiscounts() {
+  const body = document.getElementById('shDiscBody');
+  if (!body) return;
+  const codes = Object.keys(_shDiscounts || {}).sort();
+  const note = document.getElementById('shDiscNote');
+  if (note) note.textContent = codes.length ? `${codes.length} code${codes.length === 1 ? '' : 's'}` : '';
+
+  if (!codes.length) {
+    body.innerHTML = '<tr><td colspan="8" style="text-align:center;padding:1.75rem;color:#9CA3AF;">No discount codes yet. Add one above.</td></tr>';
+    return;
+  }
+
+  const today = new Date().toISOString().slice(0, 10);
+  body.innerHTML = codes.map(c => {
+    const e = _shDiscounts[c] || {};
+    const expired = e.expires && e.expires < today;
+    const maxed = Number(e.maxUses) > 0 && (Number(e.used) || 0) >= Number(e.maxUses);
+    const off = e.active === false;
+    const state = off ? ['Off', '#F3F4F6', '#6B7280']
+      : expired ? ['Expired', '#FEE2E2', '#991B1B']
+      : maxed ? ['Used up', '#FEE2E2', '#991B1B']
+      : ['Active', '#D1FAE5', '#065F46'];
+    return `<tr>
+      <td data-label="Code" style="font-weight:700;color:var(--pink-dark);">${safe(c)}</td>
+      <td data-label="Discount">${safe(_shDiscLabel(e))}</td>
+      <td data-label="Min order" style="font-size:0.84rem;color:var(--text-light);">${Number(e.minOrder) > 0 ? 'TTD ' + Number(e.minOrder).toFixed(2) : '—'}</td>
+      <td data-label="Used" style="font-size:0.84rem;">${Number(e.used) || 0}${Number(e.maxUses) > 0 ? ' / ' + Number(e.maxUses) : ''}</td>
+      <td data-label="Expires" style="font-size:0.84rem;color:var(--text-light);">${e.expires ? safe(e.expires) : '—'}</td>
+      <td data-label="Note" style="font-size:0.82rem;color:var(--text-light);max-width:180px;">${safe(e.note || '')}</td>
+      <td data-label="Status"><span style="display:inline-block;padding:2px 9px;border-radius:999px;font-size:0.74rem;font-weight:700;background:${state[1]};color:${state[2]};">${state[0]}</span></td>
+      <td data-label="Action">
+        <button class="btn-admin btn-admin-ghost" data-disc-toggle="${safe(c)}" style="padding:4px 10px;font-size:0.76rem;">${off ? 'Turn on' : 'Turn off'}</button>
+        <button class="btn-admin btn-admin-ghost" data-disc-del="${safe(c)}" style="padding:4px 10px;font-size:0.76rem;">Delete</button>
+      </td>
+    </tr>`;
+  }).join('');
+}
+
+// Re-reads before each attempt, so a code added from another tab is not lost.
+async function _shSaveDiscounts(mutate) {
+  for (let i = 0; i < 3; i++) {
+    const cur = await _fsGet('pro_discounts');
+    const doc = (cur && typeof cur === 'object' && !Array.isArray(cur)) ? cur : {};
+    const verdict = mutate(doc);
+    if (verdict === false) return false;
+    const ok = await _fsSet('pro_discounts', doc);
+    if (ok) { _shDiscounts = doc; renderShopDiscounts(); return true; }
+  }
+  return false;
+}
+
+(function wireShopDiscounts() {
+  document.addEventListener('click', async e => {
+    const add = e.target.closest('#shDiscAddBtn');
+    if (add) {
+      const g = id => (document.getElementById(id) || {}).value || '';
+      const code = g('shDiscCode').trim().toUpperCase();
+      const value = parseFloat(g('shDiscValue'));
+      if (!code) return _shDiscMsg('Enter a code.', false);
+      if (!/^[A-Z0-9_-]{2,40}$/.test(code)) return _shDiscMsg('Use letters, numbers, dashes or underscores only.', false);
+      if (!(value > 0)) return _shDiscMsg('Enter an amount greater than zero.', false);
+      const type = g('shDiscType') === 'fixed' ? 'fixed' : 'percent';
+      if (type === 'percent' && value > 100) return _shDiscMsg('A percentage cannot be over 100.', false);
+      if (_shDiscounts[code] && !confirm(`"${code}" already exists. Replace it?`)) return;
+
+      add.disabled = true;
+      const saved = await _shSaveDiscounts(doc => {
+        doc[code] = {
+          code, type, value,
+          minOrder: parseFloat(g('shDiscMin')) || 0,
+          maxUses: parseInt(g('shDiscMax'), 10) || 0,
+          expires: g('shDiscExpires') || null,
+          note: g('shDiscNoteIn').trim().slice(0, 80),
+          active: true,
+          used: (_shDiscounts[code] && Number(_shDiscounts[code].used)) || 0,
+          created: new Date().toISOString(),
+        };
+      });
+      add.disabled = false;
+      if (!saved) return _shDiscMsg("Couldn't save that code. Please try again.", false);
+      ['shDiscCode', 'shDiscValue', 'shDiscMin', 'shDiscMax', 'shDiscExpires', 'shDiscNoteIn']
+        .forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+      _shDiscMsg(`"${code}" is live — ${_shDiscLabel(_shDiscounts[code])}.`, true);
+      return;
+    }
+
+    const tog = e.target.closest('[data-disc-toggle]');
+    if (tog) {
+      const c = tog.dataset.discToggle;
+      const ok = await _shSaveDiscounts(doc => {
+        if (!doc[c]) return false;
+        doc[c].active = doc[c].active === false;
+      });
+      _shDiscMsg(ok ? '' : "Couldn't update that code.", false);
+      return;
+    }
+
+    const del = e.target.closest('[data-disc-del]');
+    if (del) {
+      const c = del.dataset.discDel;
+      const used = Number((_shDiscounts[c] || {}).used) || 0;
+      if (!confirm(`Delete "${c}"?${used ? ` It has been used ${used} time${used === 1 ? '' : 's'}.` : ''}\n\nOrders already placed with it are not affected.`)) return;
+      const ok = await _shSaveDiscounts(doc => { if (!doc[c]) return false; delete doc[c]; });
+      _shDiscMsg(ok ? `"${c}" deleted.` : "Couldn't delete that code.", !!ok);
+    }
+  });
+})();
+
 let _shAccounts = {};
 
 const _SH_ACC_STATUS = {
@@ -4602,9 +4821,12 @@ async function _shSetAccountStatus(email, status) {
 async function renderShopPanel(opts) {
   const o = opts || {};
   if (!o.skipFetch) {
-    const [fsOrders, fsStock, fsAccounts] = await Promise.all([
-      _fsGet('pro_orders'), _fsGet('pro_stock'), _fsGet('pro_accounts'),
+    const [fsOrders, fsStock, fsAccounts, fsDiscounts] = await Promise.all([
+      _fsGet('pro_orders'), _fsGet('pro_stock'), _fsGet('pro_accounts'), _fsGet('pro_discounts'),
     ]);
+    if (fsDiscounts && typeof fsDiscounts === 'object' && !Array.isArray(fsDiscounts)) {
+      _shDiscounts = fsDiscounts;
+    }
     if (fsOrders) localStorage.setItem('lunas_pro_orders', JSON.stringify(fsOrders));
     if (fsStock)  localStorage.setItem('lunas_pro_stock',  JSON.stringify(fsStock));
     if (fsAccounts && typeof fsAccounts === 'object' && !Array.isArray(fsAccounts)) {
@@ -4683,6 +4905,7 @@ async function renderShopPanel(opts) {
     } catch (e) {}
   }
   renderShopAccounts();
+  renderShopDiscounts();
   renderShopStock();
 }
 
