@@ -586,5 +586,13 @@ export const PRO_PRICES = {
  "1076": {
   "name": "SAMPLE SIZE - Strengthen & Protect Probiotic Cream (Pack of 10)",
   "price": 180
+ },
+ "1077": {
+  "name": "Gentle Enzyme Milk Cleanser & Make-up Remover (1000ml)",
+  "price": 410
+ },
+ "1078": {
+  "name": "Antibacterial Enzyme Milk Cleanser & Make-up Remover (1000ml)",
+  "price": 410
  }
 };
