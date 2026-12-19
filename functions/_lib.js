@@ -230,7 +230,7 @@ export async function sendEmail(env, templateId, params) {
 let _tokenCache = { token: null, uid: null, exp: 0 };
 let _lastAuthError = null;
 
-async function getIdToken(env) {
+export async function getIdToken(env) {
   if (!env.FB_SERVER_EMAIL || !env.FB_SERVER_PASSWORD || !env.FB_API_KEY) return null;
   // Dashboard fields pick up stray spaces very easily. Whitespace is never valid
   // in an email address or an API key, so trim those; the password is passed

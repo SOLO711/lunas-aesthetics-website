@@ -12,10 +12,14 @@ export async function onRequestGet({ request, env }) {
   if (!acc) return json({ ok: true, signedIn: true, email, status: 'pending', name: '', canOrder: false });
 
   const status = acc.status || 'pending';
+  // Only whether a document is on file and when - never its storage path,
+  // which is the server's business alone.
+  const c = acc.certificate;
   return json({
     ok: true, signedIn: true, email,
     name: acc.name || '', business: acc.business || '',
     status,
     canOrder: status === 'approved',
+    certificate: c && c.path ? { ext: c.ext || null, uploadedAt: c.uploadedAt || null } : null,
   });
 }

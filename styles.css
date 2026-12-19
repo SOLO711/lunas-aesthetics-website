@@ -4627,3 +4627,27 @@ tr.client-blocked td { background: #FFF1F1; }
 .disc-msg { margin: 0.75rem 0 0; font-size: 0.84rem; color: #B42318; }
 .disc-msg.is-good { color: #067647; }
 .disc-msg[hidden] { display: none; }
+
+/* ---- certificate upload on the professional account panel ---- */
+.krx-cert-intro { font-size: 0.86rem; line-height: 1.6; color: var(--text-light); margin: 0 0 0.9rem; }
+.krx-cert-done {
+  display: flex; align-items: center; gap: 0.55rem;
+  background: #ECFDF5; border: 1px solid #A7F3D0; color: #065F46;
+  padding: 0.65rem 0.8rem; border-radius: 2px;
+  font-size: 0.86rem; margin-bottom: 0.9rem;
+}
+.krx-cert-tick { font-weight: 700; }
+.krx-cert-pick {
+  display: inline-block; cursor: pointer;
+  padding: 0.6rem 1.1rem; border: 1px solid var(--border);
+  border-radius: 2px; background: #fff;
+  font-size: 0.85rem; letter-spacing: 0.04em; text-transform: uppercase;
+  transition: background 0.2s ease, border-color 0.2s ease;
+}
+.krx-cert-pick:hover { background: var(--cream, #FAF6F1); border-color: var(--primary, #7A4E2D); }
+.krx-cert-msg {
+  margin-top: 0.75rem; padding: 0.6rem 0.75rem; border-radius: 2px;
+  font-size: 0.84rem; line-height: 1.5;
+  background: #FEF2F2; border: 1px solid #FECACA; color: #991B1B;
+}
+.krx-cert-msg.is-good { background: #ECFDF5; border-color: #A7F3D0; color: #065F46; }

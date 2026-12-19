@@ -2126,7 +2126,7 @@ const PRO_ICON_BOTTLE = `<svg viewBox="0 0 24 24" fill="none" stroke="currentCol
    api/public/order.js, because anything the browser decides can be undone by
    anyone with devtools. */
 
-let _proAccount = { loaded: false, signedIn: false, status: null, canOrder: false, email: '', name: '' };
+let _proAccount = { loaded: false, signedIn: false, status: null, canOrder: false, email: '', name: '', certificate: null };
 
 async function fetchProAccount() {
   try {
@@ -2140,6 +2140,7 @@ async function fetchProAccount() {
         canOrder: !!b.canOrder,
         email: b.email || '',
         name: b.name || '',
+        certificate: b.certificate || null,
       };
       return _proAccount;
     }
@@ -2201,6 +2202,7 @@ function initProAuth(onChange, onReorder) {
       }
       show(3);
       loadOrders();
+      renderCert();
     } else {
       if (ordersWrap) ordersWrap.style.display = 'none';
       show(step === 2 ? 2 : 1);
@@ -2214,6 +2216,127 @@ function initProAuth(onChange, onReorder) {
   modal.addEventListener('click', e => { if (e.target === modal) close(); });
 
   document.getElementById('krxAuthBack')?.addEventListener('click', () => { msg(''); show(1); });
+
+  /* ── certificate ──
+     Only shown once the email is verified. A phone photo of a certificate is
+     routinely 4-6MB, so images are redrawn smaller before they are sent: the
+     upload is quicker and the document is still perfectly legible. PDFs pass
+     through untouched; there is no safe way to re-encode one here. */
+  const certWrap = document.getElementById('krxCertWrap');
+  const certFile = document.getElementById('krxCertFile');
+  const certMsgEl = document.getElementById('krxCertMsg');
+  const certDone = document.getElementById('krxCertDone');
+  const certDoneText = document.getElementById('krxCertDoneText');
+  const certIntro = document.getElementById('krxCertIntro');
+  const certPickText = document.getElementById('krxCertPickText');
+
+  const MAX_CERT = 8 * 1024 * 1024;
+
+  function certMsg(text, kind) {
+    if (!certMsgEl) return;
+    if (!text) { certMsgEl.hidden = true; certMsgEl.textContent = ''; return; }
+    certMsgEl.textContent = text;
+    certMsgEl.hidden = false;
+    certMsgEl.classList.toggle('is-good', kind === 'ok');
+  }
+
+  // keepMsg is passed after an upload, where the success line must survive
+  // the redraw that shows the new state.
+  function renderCert(keepMsg) {
+    if (!certWrap) return;
+    if (!_proAccount.signedIn) { certWrap.style.display = 'none'; return; }
+    certWrap.style.display = 'block';
+    if (!keepMsg) certMsg('');
+    const c = _proAccount.certificate;
+    if (c) {
+      const when = c.uploadedAt ? orderDate(c.uploadedAt) : '';
+      if (certDoneText) certDoneText.textContent = when
+        ? 'Certificate received ' + when + '.'
+        : 'Certificate received.';
+      if (certDone) certDone.hidden = false;
+      if (certIntro) certIntro.hidden = true;
+      if (certPickText) certPickText.textContent = 'Replace it';
+    } else {
+      if (certDone) certDone.hidden = true;
+      if (certIntro) certIntro.hidden = false;
+      if (certPickText) certPickText.textContent = 'Choose a file';
+    }
+  }
+
+  // Draws the image onto a canvas at a sane size and re-encodes as JPEG.
+  // Falls back to the original on any failure: a slightly large upload beats
+  // a lost one.
+  function shrinkImage(file) {
+    return new Promise(resolve => {
+      if (!/^image\//.test(file.type) || file.size < 600 * 1024) return resolve(file);
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      const give = v => { URL.revokeObjectURL(url); resolve(v); };
+      img.onerror = () => give(file);
+      img.onload = () => {
+        try {
+          const MAX = 1800;
+          const scale = Math.min(1, MAX / Math.max(img.width, img.height));
+          const w = Math.round(img.width * scale), h = Math.round(img.height * scale);
+          const cv = document.createElement('canvas');
+          cv.width = w; cv.height = h;
+          const ctx = cv.getContext('2d');
+          ctx.fillStyle = '#fff';
+          ctx.fillRect(0, 0, w, h);
+          ctx.drawImage(img, 0, 0, w, h);
+          cv.toBlob(b => {
+            if (!b || b.size >= file.size) return give(file);
+            give(new File([b], 'certificate.jpg', { type: 'image/jpeg' }));
+          }, 'image/jpeg', 0.85);
+        } catch (e) { give(file); }
+      };
+      img.src = url;
+    });
+  }
+
+  certFile?.addEventListener('change', async () => {
+    const picked = certFile.files && certFile.files[0];
+    if (!picked) return;
+    certMsg('');
+
+    const okType = /\.(pdf|jpe?g|png)$/i.test(picked.name) ||
+      /^(application\/pdf|image\/jpeg|image\/png)$/.test(picked.type);
+    if (!okType) {
+      certMsg('Please choose a PDF, JPG or PNG.');
+      certFile.value = '';
+      return;
+    }
+
+    certMsg('Uploading...', 'ok');
+    if (certPickText) certPickText.textContent = 'Uploading...';
+    certFile.disabled = true;
+    let note = null, noteKind = null;
+    try {
+      const file = await shrinkImage(picked);
+      if (file.size > MAX_CERT) {
+        note = 'That file is larger than 8MB. Please upload a smaller photo or PDF.';
+      } else {
+        const fd = new FormData();
+        fd.append('file', file, file.name || 'certificate');
+        const r = await fetch('/api/public/pro-auth/certificate', { method: 'POST', body: fd });
+        const b = await r.json().catch(() => ({}));
+        if (!r.ok || !b.ok) {
+          note = b.error || 'That did not upload. Please try again.';
+        } else {
+          _proAccount.certificate = b.certificate || { uploadedAt: new Date().toISOString() };
+          note = 'Thanks - Chel-C has been told. She will review it and approve your account.';
+          noteKind = 'ok';
+        }
+      }
+    } catch (e) {
+      note = 'That did not upload. Please check your connection and try again.';
+    } finally {
+      certFile.disabled = false;
+      certFile.value = '';
+      renderCert(true);
+      certMsg(note, noteKind);
+    }
+  });
 
   /* ── past orders ──
      Only this account's own orders, fetched from an endpoint that matches on
@@ -2355,7 +2478,7 @@ function initProAuth(onChange, onReorder) {
   modal.addEventListener('click', async e => {
     if (!e.target || e.target.id !== 'krxAuthSignOut') return;
     try { await fetch('/api/public/pro-auth/logout', { method: 'POST', credentials: 'same-origin' }); } catch (err) {}
-    _proAccount = { loaded: true, signedIn: false, status: null, canOrder: false, email: '', name: '' };
+    _proAccount = { loaded: true, signedIn: false, status: null, canOrder: false, email: '', name: '', certificate: null };
     if (typeof onChange === 'function') onChange();
     close();
   });
@@ -4704,7 +4827,7 @@ function renderShopAccounts() {
   });
 
   if (!rows.length) {
-    body.innerHTML = '<tr><td colspan="7" style="text-align:center;padding:2rem;color:var(--text-light);">' +
+    body.innerHTML = '<tr><td colspan="8" style="text-align:center;padding:2rem;color:var(--text-light);">' +
       (all.length
         ? (filter === 'pending' ? 'Nobody is waiting for approval.' : 'No accounts match that search.')
         : 'No professional accounts yet. They appear here as soon as somebody signs up on the KRX shop.') +
@@ -4741,6 +4864,7 @@ function renderShopAccounts() {
       '<td data-label="Business / Name">' + who + '</td>' +
       '<td data-label="Email" style="font-size:0.83rem;">' + e + '</td>' +
       '<td data-label="Licence" style="font-size:0.83rem;">' + (a.licence ? safe(a.licence) : '—') + '</td>' +
+      '<td data-label="Certificate" style="font-size:0.83rem;white-space:nowrap;">' + _shAccCert(a) + '</td>' +
       '<td data-label="Phone" style="font-size:0.83rem;">' + (a.phone ? safe(a.phone) : '—') + '</td>' +
       '<td data-label="Signed up" style="font-size:0.83rem;">' + _shAccDate(a.created) + '</td>' +
       '<td data-label="Status">' + _shAccPill(st) + '</td>' +
@@ -4772,6 +4896,20 @@ async function _shSetAccountStatus(email, status) {
   return false;
 }
 
+// A certificate is optional, so this says plainly which of the two it is
+// rather than leaving a blank cell that could mean either.
+function _shAccCert(a) {
+  const c = a && a.certificate;
+  if (!c || !c.path) {
+    return '<span style="color:var(--text-light);">Not supplied</span>';
+  }
+  const when = _shAccDate(c.uploadedAt);
+  const kb = c.size ? Math.max(1, Math.round(c.size / 1024)) + 'KB' : '';
+  const title = [(c.ext || '').toUpperCase(), kb, when].filter(Boolean).join(' · ');
+  return '<button class="btn-admin btn-admin-ghost" data-acc-cert="' + safe(a.email) +
+    '" style="padding:0.25rem 0.6rem;font-size:0.76rem;" title="' + safe(title) + '">View</button>';
+}
+
 // Same read-merge-write as a status change: a sign-up that lands while she is
 // deleting somebody else must not be swept away with it.
 async function _shDeleteAccount(email) {
@@ -4798,9 +4936,10 @@ async function _shDeleteAccount(email) {
 
     document.getElementById('shAccExportBtn')?.addEventListener('click', () => {
       const rows = _shAccList().map(a => [a.business, a.name, a.email, a.licence, a.phone,
-        a.status || 'pending', a.created, a.approvedAt, a.lastLogin]
+        a.status || 'pending', a.created, a.approvedAt, a.lastLogin,
+        (a.certificate && a.certificate.path) ? (a.certificate.uploadedAt || 'yes') : '']
         .map(v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'));
-      const csv = ['"Business","Name","Email","Licence","Phone","Status","Signed up","Approved","Last sign-in"']
+      const csv = ['"Business","Name","Email","Licence","Phone","Status","Signed up","Approved","Last sign-in","Certificate"']
         .concat(rows.map(r => r.join(','))).join('\n');
       const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
       const a = document.createElement('a');
@@ -4811,6 +4950,34 @@ async function _shDeleteAccount(email) {
 
     // Delegated: the table is rewritten on every render.
     document.getElementById('shAccBody')?.addEventListener('click', async e => {
+      // Opening a certificate is a plain fetch, not a status change, so it is
+      // handled before the shared confirm-and-save path below.
+      const certBtn = e.target.closest('[data-acc-cert]');
+      if (certBtn) {
+        const who = certBtn.dataset.accCert;
+        const old = certBtn.textContent;
+        certBtn.disabled = true; certBtn.textContent = 'Opening...';
+        try {
+          const r = await fetch('/api/admin/certificate?email=' + encodeURIComponent(who), { credentials: 'same-origin' });
+          if (!r.ok) {
+            let why = 'That certificate could not be opened.';
+            try { const b = await r.json(); if (b && b.error) why = b.error; } catch (x) {}
+            alert('⚠️ ' + why);
+            return;
+          }
+          // Shown from a blob rather than by pointing a tab at the endpoint,
+          // so the document never sits in browser history or a referrer.
+          const url = URL.createObjectURL(await r.blob());
+          window.open(url, '_blank', 'noopener');
+          setTimeout(() => URL.revokeObjectURL(url), 60000);
+        } catch (err) {
+          alert('⚠️ That certificate could not be opened — check your connection.');
+        } finally {
+          certBtn.disabled = false; certBtn.textContent = old;
+        }
+        return;
+      }
+
       const btn = e.target.closest('[data-acc-approve],[data-acc-reject],[data-acc-block],[data-acc-unblock],[data-acc-del]');
       if (!btn) return;
       const d = btn.dataset;
