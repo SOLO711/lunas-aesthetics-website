@@ -4530,6 +4530,11 @@ tr.client-blocked td { background: #FFF1F1; }
 }
 .pc-discount-msg.is-good { color: #067647; }
 .pc-discount-msg[hidden] { display: none; }
+/* The discount line in the order summary. It used to carry an inline
+   display:flex, which beats the browser's [hidden] rule outright, so every
+   shopper saw "Discount - TTD 0.00" whether or not one had been applied. */
+.pc-sum-line { display: flex; justify-content: space-between; font-size: 0.88rem; margin-bottom: 0.4rem; }
+.pc-sum-line[hidden] { display: none; }
 .pc-agree {
   display: flex;
   align-items: flex-start;
@@ -4630,6 +4635,9 @@ tr.client-blocked td { background: #FFF1F1; }
 
 /* ---- certificate upload on the professional account panel ---- */
 .krx-cert-intro { font-size: 0.86rem; line-height: 1.6; color: var(--text-light); margin: 0 0 0.9rem; }
+/* display:flex below beats the browser's own [hidden] rule, so hiding it has
+   to be stated explicitly or the confirmation shows before anything is sent. */
+.krx-cert-done[hidden] { display: none; }
 .krx-cert-done {
   display: flex; align-items: center; gap: 0.55rem;
   background: #ECFDF5; border: 1px solid #A7F3D0; color: #065F46;
