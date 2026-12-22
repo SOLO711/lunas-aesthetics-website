@@ -13,7 +13,7 @@
   <meta http-equiv="X-Content-Type-Options" content="nosniff"/>
   <meta name="referrer" content="strict-origin-when-cross-origin"/>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' fill='%238B4F1C'/><text y='74' x='16' font-size='70' font-family='Georgia,serif' fill='%23C9A84C'>L</text></svg>"/>
-  <link rel="stylesheet" href="styles.css?v=40"/>
+  <link rel="stylesheet" href="styles.css?v=41"/>
   <script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
 </head>
 <body>
@@ -300,17 +300,26 @@
       <div id="krxCertWrap" style="display:none;margin-top:1.5rem;padding-top:1.25rem;border-top:1px solid var(--border);">
         <h4 style="margin:0 0 0.5rem;font-size:0.95rem;">Your certificate</h4>
         <p id="krxCertIntro" class="krx-cert-intro">
-          Upload your esthetics certificate or licence and Chel-C can approve you faster.
-          A clear photo is fine. PDF, JPG or PNG, and photos are shrunk automatically.
+          Send your esthetics certificate or licence and Chel-C can approve you faster.
+          Just photograph it where it hangs - a clear phone photo is all she needs.
         </p>
         <div id="krxCertDone" class="krx-cert-done" hidden>
           <span class="krx-cert-tick">&#10003;</span>
           <span id="krxCertDoneText">Certificate received.</span>
         </div>
-        <label class="krx-cert-pick" id="krxCertPick">
-          <input type="file" id="krxCertFile" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" hidden>
-          <span id="krxCertPickText">Choose a file</span>
-        </label>
+        <div class="krx-cert-actions">
+          <!-- capture= opens the camera straight away on a phone. Revealed by
+               script only on a touch device: on a laptop the attribute is
+               ignored and the button would just reopen the file dialog. -->
+          <label class="krx-cert-pick krx-cert-primary" id="krxCertCameraWrap" hidden>
+            <input type="file" id="krxCertCamera" accept="image/*" capture="environment" hidden>
+            <span id="krxCertCameraText">Take a photo</span>
+          </label>
+          <label class="krx-cert-pick" id="krxCertPick">
+            <input type="file" id="krxCertFile" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" hidden>
+            <span id="krxCertPickText">Choose a file</span>
+          </label>
+        </div>
         <div id="krxCertMsg" class="krx-cert-msg" hidden></div>
       </div>
 
@@ -360,7 +369,7 @@
   </div>
 </footer>
 
-<script src="script.js?v=56"></script>
+<script src="script.js?v=57"></script>
 
 </body>
 </html>

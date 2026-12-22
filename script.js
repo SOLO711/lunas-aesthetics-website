@@ -2229,6 +2229,7 @@ function initProAuth(onChange, onReorder) {
   const certDoneText = document.getElementById('krxCertDoneText');
   const certIntro = document.getElementById('krxCertIntro');
   const certPickText = document.getElementById('krxCertPickText');
+  const certCameraText = document.getElementById('krxCertCameraText');
 
   // Matches MAX_CERT_BYTES on the server. A record holds 1MB and base64
   // costs a third on top, which is what sets the ceiling.
@@ -2258,10 +2259,12 @@ function initProAuth(onChange, onReorder) {
       if (certDone) certDone.hidden = false;
       if (certIntro) certIntro.hidden = true;
       if (certPickText) certPickText.textContent = 'Replace it';
+      if (certCameraText) certCameraText.textContent = 'Take a new photo';
     } else {
       if (certDone) certDone.hidden = true;
       if (certIntro) certIntro.hidden = false;
       if (certPickText) certPickText.textContent = 'Choose a file';
+      if (certCameraText) certCameraText.textContent = 'Take a photo';
     }
   }
 
@@ -2317,22 +2320,37 @@ function initProAuth(onChange, onReorder) {
     });
   }
 
-  certFile?.addEventListener('change', async () => {
-    const picked = certFile.files && certFile.files[0];
+  // On a phone this opens the camera directly, which is one tap instead of
+  // hunting through Files for a photo they have just taken. The attribute is
+  // ignored on a laptop, where the button would only reopen the same file
+  // dialog, so it is revealed solely on a touch device. (pointer: coarse)
+  // asks the device what it has rather than guessing from the user agent.
+  const certCamera = document.getElementById('krxCertCamera');
+  const certCameraWrap = document.getElementById('krxCertCameraWrap');
+  if (certCameraWrap && window.matchMedia && window.matchMedia('(pointer: coarse)').matches) {
+    certCameraWrap.hidden = false;
+  }
+
+  async function handlePicked(input) {
+    const picked = input.files && input.files[0];
     if (!picked) return;
     certMsg('');
 
-    const okType = /\.(pdf|jpe?g|png)$/i.test(picked.name) ||
-      /^(application\/pdf|image\/jpeg|image\/png)$/.test(picked.type);
+    // A camera hands back image/jpeg with no filename at all, so the type is
+    // enough on its own - requiring an extension would reject every photo.
+    const okType = /^(application\/pdf|image\/jpeg|image\/png)$/.test(picked.type) ||
+      /\.(pdf|jpe?g|png)$/i.test(picked.name || '');
     if (!okType) {
       certMsg('Please choose a PDF, JPG or PNG.');
-      certFile.value = '';
+      input.value = '';
       return;
     }
 
     certMsg('Uploading...', 'ok');
     if (certPickText) certPickText.textContent = 'Uploading...';
-    certFile.disabled = true;
+    if (certCameraText) certCameraText.textContent = 'Uploading...';
+    if (certFile) certFile.disabled = true;
+    if (certCamera) certCamera.disabled = true;
     let note = null, noteKind = null;
     try {
       const file = await shrinkImage(picked);
@@ -2356,12 +2374,15 @@ function initProAuth(onChange, onReorder) {
     } catch (e) {
       note = 'That did not upload. Please check your connection and try again.';
     } finally {
-      certFile.disabled = false;
-      certFile.value = '';
+      if (certFile) { certFile.disabled = false; certFile.value = ''; }
+      if (certCamera) { certCamera.disabled = false; certCamera.value = ''; }
       renderCert(true);
       certMsg(note, noteKind);
     }
-  });
+  }
+
+  certFile?.addEventListener('change', () => handlePicked(certFile));
+  certCamera?.addEventListener('change', () => handlePicked(certCamera));
 
   /* ── past orders ──
      Only this account's own orders, fetched from an endpoint that matches on

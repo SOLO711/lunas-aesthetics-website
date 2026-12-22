@@ -4653,6 +4653,15 @@ tr.client-blocked td { background: #FFF1F1; }
   transition: background 0.2s ease, border-color 0.2s ease;
 }
 .krx-cert-pick:hover { background: var(--cream, #FAF6F1); border-color: var(--primary, #7A4E2D); }
+.krx-cert-actions { display: flex; flex-wrap: wrap; gap: 0.6rem; }
+/* The camera is the expected route on a phone, so it leads. */
+.krx-cert-primary { background: var(--primary, #7A4E2D); border-color: var(--primary, #7A4E2D); color: #fff; }
+.krx-cert-primary:hover { background: #613c22; border-color: #613c22; color: #fff; }
+.krx-cert-primary[hidden] { display: none; }
+@media (max-width: 420px) {
+  .krx-cert-actions { flex-direction: column; }
+  .krx-cert-pick { text-align: center; }
+}
 .krx-cert-msg {
   margin-top: 0.75rem; padding: 0.6rem 0.75rem; border-radius: 2px;
   font-size: 0.84rem; line-height: 1.5;
