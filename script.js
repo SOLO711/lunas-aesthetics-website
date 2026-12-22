@@ -2230,7 +2230,9 @@ function initProAuth(onChange, onReorder) {
   const certIntro = document.getElementById('krxCertIntro');
   const certPickText = document.getElementById('krxCertPickText');
 
-  const MAX_CERT = 8 * 1024 * 1024;
+  // Matches MAX_CERT_BYTES on the server. A record holds 1MB and base64
+  // costs a third on top, which is what sets the ceiling.
+  const MAX_CERT = 700 * 1024;
 
   function certMsg(text, kind) {
     if (!certMsgEl) return;
@@ -2263,32 +2265,53 @@ function initProAuth(onChange, onReorder) {
     }
   }
 
-  // Draws the image onto a canvas at a sane size and re-encodes as JPEG.
-  // Falls back to the original on any failure: a slightly large upload beats
-  // a lost one.
+  // Redraws the image smaller until it fits, because a phone photo of a
+  // certificate is routinely 4-6MB and the ceiling is 700KB. Each pass drops
+  // the long edge and the quality a little; a certificate is flat artwork and
+  // text, so it survives this far better than a photograph would.
+  //
+  // Falls back to the original on any failure: better a file the server
+  // refuses with a clear message than one silently mangled here.
+  const CERT_TARGET = 640 * 1024;
+
+  function drawToBlob(img, maxEdge, quality) {
+    return new Promise(resolve => {
+      try {
+        const scale = Math.min(1, maxEdge / Math.max(img.width, img.height));
+        const w = Math.max(1, Math.round(img.width * scale));
+        const h = Math.max(1, Math.round(img.height * scale));
+        const cv = document.createElement('canvas');
+        cv.width = w; cv.height = h;
+        const ctx = cv.getContext('2d');
+        // Scanned certificates are often transparent PNGs; without this they
+        // flatten onto black and become unreadable.
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(0, 0, w, h);
+        ctx.drawImage(img, 0, 0, w, h);
+        cv.toBlob(b => resolve(b), 'image/jpeg', quality);
+      } catch (e) { resolve(null); }
+    });
+  }
+
   function shrinkImage(file) {
     return new Promise(resolve => {
-      if (!/^image\//.test(file.type) || file.size < 600 * 1024) return resolve(file);
+      if (!/^image\//.test(file.type)) return resolve(file);
+      if (file.size <= CERT_TARGET && file.type === 'image/jpeg') return resolve(file);
       const url = URL.createObjectURL(file);
       const img = new Image();
       const give = v => { URL.revokeObjectURL(url); resolve(v); };
       img.onerror = () => give(file);
-      img.onload = () => {
-        try {
-          const MAX = 1800;
-          const scale = Math.min(1, MAX / Math.max(img.width, img.height));
-          const w = Math.round(img.width * scale), h = Math.round(img.height * scale);
-          const cv = document.createElement('canvas');
-          cv.width = w; cv.height = h;
-          const ctx = cv.getContext('2d');
-          ctx.fillStyle = '#fff';
-          ctx.fillRect(0, 0, w, h);
-          ctx.drawImage(img, 0, 0, w, h);
-          cv.toBlob(b => {
-            if (!b || b.size >= file.size) return give(file);
-            give(new File([b], 'certificate.jpg', { type: 'image/jpeg' }));
-          }, 'image/jpeg', 0.85);
-        } catch (e) { give(file); }
+      img.onload = async () => {
+        const passes = [[2200, 0.85], [1800, 0.8], [1400, 0.75], [1100, 0.7], [900, 0.6]];
+        let best = null;
+        for (const [edge, q] of passes) {
+          const b = await drawToBlob(img, edge, q);
+          if (!b) break;
+          best = b;
+          if (b.size <= CERT_TARGET) break;
+        }
+        if (!best || best.size >= file.size) return give(file);
+        give(new File([best], 'certificate.jpg', { type: 'image/jpeg' }));
       };
       img.src = url;
     });
@@ -2314,7 +2337,9 @@ function initProAuth(onChange, onReorder) {
     try {
       const file = await shrinkImage(picked);
       if (file.size > MAX_CERT) {
-        note = 'That file is larger than 8MB. Please upload a smaller photo or PDF.';
+        note = /pdf/i.test(file.type)
+          ? 'That PDF is too big to store. Please take a photo of the certificate instead - a phone photo works fine.'
+          : 'That image is too big even after shrinking. Please take a fresh photo and try again.';
       } else {
         const fd = new FormData();
         fd.append('file', file, file.name || 'certificate');

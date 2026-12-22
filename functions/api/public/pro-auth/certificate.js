@@ -35,7 +35,7 @@ export async function onRequestPost({ request, env, waitUntil }) {
   if (!file || typeof file.arrayBuffer !== 'function') return bad('Please choose a file to upload.');
   if (file.size === 0) return bad('That file is empty.');
   if (file.size > MAX_CERT_BYTES) {
-    return bad('That file is larger than 8MB. Please upload a smaller photo or PDF.');
+    return bad('That file is too big to store. If it is a PDF, take a photo of the certificate instead - a phone photo works fine.');
   }
 
   const bytes = await file.arrayBuffer();
