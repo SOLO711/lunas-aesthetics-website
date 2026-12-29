@@ -6114,6 +6114,15 @@ initCoursesMgr();
       .map(el => normName(el.getAttribute('data-course-name')))
       .filter(Boolean)
   );
+  // Courses withdrawn from the site whose record is deliberately kept, so the
+  // enrolment and payment history still resolves to a named course. Setting
+  // the record to inactive in the admin panel hides it too, but that lives in
+  // the database and this does not: without it, pulling a handmade section
+  // would hand renderExtras() the very record that section was suppressing,
+  // and a plain card would appear in its place.
+  const RETIRED_NAMES = new Set([
+    normName('Advanced Korean Blueprint Facial Course — Bahamas'),
+  ]);
   // Course prices are free text. Most are TTD and written without the code, but
   // some courses are priced in another currency (the Bahamas course is USD), so
   // only prepend TTD when the price does not already name one.
@@ -6140,7 +6149,8 @@ initCoursesMgr();
   }
 
   function renderList() {
-    const courses = getCourses().filter(c => c.status !== 'inactive');
+    const courses = getCourses().filter(c =>
+      c.status !== 'inactive' && !RETIRED_NAMES.has(normName(c.name)));
     mgtList.innerHTML = courses.map((c, i) => {
       const priceStr = priceLabel(c.price);
       return `<div class="mgt-row">
@@ -6156,6 +6166,7 @@ initCoursesMgr();
     const extras = getCourses().filter(c =>
       !DEFAULT_IDS.has(Number(c.id)) &&
       !HANDMADE_NAMES.has(normName(c.name)) &&
+      !RETIRED_NAMES.has(normName(c.name)) &&
       c.status !== 'inactive');
     const container = document.getElementById('extraCourseCards');
     const grid = document.getElementById('extraCourseGrid');
