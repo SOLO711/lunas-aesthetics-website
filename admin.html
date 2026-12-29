@@ -8,7 +8,7 @@
   <meta name="referrer" content="no-referrer"/>
   <meta name="robots" content="noindex, nofollow"/>
   <title>Admin | Luna's Esthetics</title>
-  <link rel="stylesheet" href="styles.css?v=42"/>
+  <link rel="stylesheet" href="styles.css?v=43"/>
 </head>
 <body class="admin-page">
 
@@ -729,6 +729,31 @@
 
       <div class="admin-card">
         <div class="admin-card-head">
+          <h3>Student manual</h3>
+          <span id="shManualNote" style="font-size:0.82rem;color:#9CA3AF;"></span>
+        </div>
+        <div class="admin-card-body">
+          <p style="font-size:0.86rem;color:var(--text-light);margin:0 0 1rem;line-height:1.6;">
+            The course manual students download from the bottom of the KRX shop.
+            <strong>Only approved accounts can see or download it</strong> — the same
+            approval that unlocks wholesale pricing. PDF only, up to 700KB.
+          </p>
+          <div id="shManualCurrent" style="display:flex;gap:0.9rem;align-items:center;flex-wrap:wrap;padding:0.85rem 1rem;background:var(--pink-bg,#FDF7F7);border-radius:6px;margin-bottom:1rem;">
+            <span id="shManualName" style="font-size:0.88rem;font-weight:700;flex:1;min-width:160px;">Checking…</span>
+            <button class="btn-admin btn-admin-ghost" id="shManualRemove" style="display:none;color:#a33;">Remove</button>
+          </div>
+          <div style="display:flex;gap:0.75rem;align-items:center;flex-wrap:wrap;">
+            <label class="btn-admin btn-admin-pink" style="cursor:pointer;margin:0;">
+              <input type="file" id="shManualFile" accept=".pdf,application/pdf" hidden/>
+              <span id="shManualPickText">Upload a manual</span>
+            </label>
+          </div>
+          <div id="shManualMsg" style="display:none;margin-top:0.9rem;padding:0.6rem 0.8rem;border-radius:6px;font-size:0.85rem;line-height:1.5;"></div>
+        </div>
+      </div>
+
+      <div class="admin-card">
+        <div class="admin-card-head">
           <h3>Stock levels</h3>
           <span id="shStockNote" style="font-size:0.82rem;color:#9CA3AF;"></span>
         </div>
@@ -1352,6 +1377,6 @@
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
-<script src="script.js?v=58"></script>
+<script src="script.js?v=59"></script>
 </body>
 </html>

@@ -2126,7 +2126,26 @@ const PRO_ICON_BOTTLE = `<svg viewBox="0 0 24 24" fill="none" stroke="currentCol
    api/public/order.js, because anything the browser decides can be undone by
    anyone with devtools. */
 
-let _proAccount = { loaded: false, signedIn: false, status: null, canOrder: false, email: '', name: '', certificate: null };
+let _proAccount = { loaded: false, signedIn: false, status: null, canOrder: false, email: '', name: '', certificate: null, manual: null };
+
+/* ── student course manual, at the foot of the shop ──
+   Drawn from whatever /me last said. The server reports a manual only to an
+   approved account, so there is nothing to decide here beyond whether one
+   came back - and the download endpoint checks approval again regardless,
+   because a hidden button is not a permission. */
+function renderProManual() {
+  const wrap = document.getElementById('krxManualWrap');
+  if (!wrap) return;
+  const m = _proAccount.manual;
+  wrap.hidden = !(m && m.name);
+  if (!m || !m.name) return;
+  const meta = document.getElementById('krxManualMeta');
+  if (meta) {
+    const kb = Number(m.size) || 0;
+    const size = kb > 1048576 ? (kb / 1048576).toFixed(1) + 'MB' : Math.max(1, Math.round(kb / 1024)) + 'KB';
+    meta.textContent = 'Your course manual, free to download as a student. PDF, ' + size + '.';
+  }
+}
 
 async function fetchProAccount() {
   try {
@@ -2141,6 +2160,7 @@ async function fetchProAccount() {
         email: b.email || '',
         name: b.name || '',
         certificate: b.certificate || null,
+        manual: b.manual || null,
       };
       return _proAccount;
     }
@@ -2524,7 +2544,7 @@ function initProAuth(onChange, onReorder) {
   modal.addEventListener('click', async e => {
     if (!e.target || e.target.id !== 'krxAuthSignOut') return;
     try { await fetch('/api/public/pro-auth/logout', { method: 'POST', credentials: 'same-origin' }); } catch (err) {}
-    _proAccount = { loaded: true, signedIn: false, status: null, canOrder: false, email: '', name: '', certificate: null };
+    _proAccount = { loaded: true, signedIn: false, status: null, canOrder: false, email: '', name: '', certificate: null, manual: null };
     if (typeof onChange === 'function') onChange();
     close();
   });
@@ -2692,13 +2712,52 @@ function initProStore(cfg) {
 
   if (gated) {
     proAuth = initProAuth(
-      () => { renderProGrid(); renderProCart(); updateAccountBtn(); },
+      () => { renderProGrid(); renderProCart(); updateAccountBtn(); renderProManual(); },
       reorderIntoCart
     );
     document.getElementById('krxAccountBtn')?.addEventListener('click', () => proAuth?.open());
+
+    document.getElementById('krxManualBtn')?.addEventListener('click', async function () {
+      const btn = this;
+      const box = document.getElementById('krxManualMsg');
+      const say = (t, good) => {
+        if (!box) return;
+        box.hidden = !t;
+        box.textContent = t || '';
+        box.classList.toggle('is-good', !!good);
+      };
+      const was = btn.textContent;
+      btn.disabled = true; btn.textContent = 'Preparing...';
+      say('');
+      try {
+        const r = await fetch('/api/public/pro-auth/manual', { credentials: 'same-origin' });
+        if (!r.ok) {
+          const b = await r.json().catch(() => ({}));
+          say(b.error || "That didn't download. Please try again.");
+          // approval was revoked, or the session died, between page load and
+          // the click - re-read who we are so the page stops offering it
+          if (r.status === 401 || r.status === 403) {
+            await fetchProAccount(); renderProGrid(); updateAccountBtn(); renderProManual();
+          }
+          return;
+        }
+        // Saved from a blob rather than by pointing the tab at the endpoint,
+        // so the gated URL never lands in history or a referrer.
+        const url = URL.createObjectURL(await r.blob());
+        const a = document.createElement('a');
+        a.href = url; a.download = 'KRX Student Manual.pdf';
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
+        say('Downloaded. Check your downloads folder.', true);
+      } catch (e) {
+        say('That did not download. Please check your connection and try again.');
+      } finally {
+        btn.disabled = false; btn.textContent = was;
+      }
+    });
     // Locked until we hear otherwise, so prices never flash up for a visitor
     // who turns out not to be signed in.
-    fetchProAccount().then(() => { renderProGrid(); updateAccountBtn(); });
+    fetchProAccount().then(() => { renderProGrid(); updateAccountBtn(); renderProManual(); });
   }
 
   renderProGrid();
@@ -3024,7 +3083,7 @@ function initProStore(cfg) {
           // approved yet (403). Re-check who we are and say so plainly.
           if (_r.status === 401 || _r.status === 403) {
             await fetchProAccount();
-            renderProGrid(); updateAccountBtn();
+            renderProGrid(); updateAccountBtn(); renderProManual();
             checkoutModal?.classList.remove('open');
             proAuth?.open(_proAccount.signedIn ? 3 : 1);
           }
@@ -5165,6 +5224,42 @@ async function renderShopPanel(opts) {
   renderShopAccounts();
   renderShopDiscounts();
   renderShopStock();
+  loadShopManual();
+}
+
+/* ── the student manual, admin side ──
+   Kept out of the ordinary save/dirty flow: it is a file, not a field, so an
+   upload applies at once rather than waiting on "Save stock". */
+async function loadShopManual() {
+  const nameEl = document.getElementById('shManualName');
+  const removeBtn = document.getElementById('shManualRemove');
+  const pick = document.getElementById('shManualPickText');
+  const note = document.getElementById('shManualNote');
+  if (!nameEl) return;
+  try {
+    const r = await fetch('/api/admin/manual', { credentials: 'same-origin' });
+    const b = await r.json().catch(() => ({}));
+    const m = b && b.ok ? b.manual : null;
+    if (m && m.name) {
+      const kb = Math.max(1, Math.round((Number(m.size) || 0) / 1024));
+      const when = m.uploadedAt ? new Date(m.uploadedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+      // the record can outlive the bytes; say so rather than promise a
+      // download that would fail for every student who tried it
+      nameEl.textContent = b.present === false
+        ? m.name + ' — file missing, please upload it again'
+        : m.name + '  (' + kb + 'KB' + (when ? ', added ' + when : '') + ')';
+      if (removeBtn) removeBtn.style.display = '';
+      if (pick) pick.textContent = 'Replace it';
+      if (note) note.textContent = b.present === false ? 'Needs re-uploading' : 'Students can download this';
+    } else {
+      nameEl.textContent = 'No manual uploaded yet.';
+      if (removeBtn) removeBtn.style.display = 'none';
+      if (pick) pick.textContent = 'Upload a manual';
+      if (note) note.textContent = '';
+    }
+  } catch (e) {
+    nameEl.textContent = "Couldn't check just now.";
+  }
 }
 
 function renderShopStock() {
@@ -5279,6 +5374,46 @@ async function _shSaveStock() {
   });
   on('shRevertBtn', 'click', () => { _shDirty = {}; _shLowAtDirty = null; renderShopStock(); });
   on('shSaveBtn', 'click', _shSaveStock);
+
+  const _shManualMsg = (t, good) => {
+    const el = document.getElementById('shManualMsg');
+    if (!el) return;
+    el.style.display = t ? 'block' : 'none';
+    el.textContent = t || '';
+    el.style.background = good ? '#ECFDF5' : '#FEF2F2';
+    el.style.color = good ? '#065F46' : '#991B1B';
+  };
+  on('shManualFile', 'change', async function () {
+    const file = this.files && this.files[0];
+    if (!file) return;
+    _shManualMsg('Uploading…', true);
+    this.disabled = true;
+    try {
+      const fd = new FormData();
+      fd.append('file', file, file.name || 'manual.pdf');
+      const r = await fetch('/api/admin/manual', { method: 'POST', credentials: 'same-origin', body: fd });
+      const b = await r.json().catch(() => ({}));
+      _shManualMsg(r.ok && b.ok
+        ? 'Uploaded. Approved students can download it now.'
+        : (b.error || "That didn't upload. Please try again."), r.ok && b.ok);
+    } catch (e) {
+      _shManualMsg('That did not upload. Please check your connection and try again.');
+    } finally {
+      this.disabled = false; this.value = '';
+      loadShopManual();
+    }
+  });
+  on('shManualRemove', 'click', async () => {
+    if (!confirm('Remove the student manual?\n\nStudents will no longer see it at the bottom of the shop. You can upload it again at any time.')) return;
+    _shManualMsg('Removing…', true);
+    try {
+      const r = await fetch('/api/admin/manual', { method: 'DELETE', credentials: 'same-origin' });
+      const b = await r.json().catch(() => ({}));
+      _shManualMsg(r.ok && b.ok ? 'Removed.' : (b.error || "That didn't work. Please try again."), r.ok && b.ok);
+    } catch (e) {
+      _shManualMsg('That did not work. Please try again.');
+    } finally { loadShopManual(); }
+  });
 
   // Delegated so the handler survives every re-render of the table.
   const body = document.getElementById('shStockBody');
