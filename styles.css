@@ -3921,6 +3921,69 @@ tr.client-blocked td { background: #FFF1F1; }
 }
 .tt-banner img { display: block; width: 100%; height: auto; }
 
+/* Portrait flyers. The banner above was built for the old landscape artwork;
+   a 900x1126 flyer at full width would stand about 1,400px tall and swallow
+   the section, so it is capped and centred instead. The flyer is supporting
+   artwork - every detail on it is also written out in the text below, which
+   is what anybody on a phone will actually read. */
+.bh-flyer {
+  max-width: 460px; margin: 0 auto 1.75rem;
+  border: 1px solid var(--border); border-radius: var(--radius);
+  overflow: hidden; background: var(--white);
+}
+.bh-flyer img { display: block; width: 100%; height: auto; }
+@media (max-width: 560px) { .bh-flyer { max-width: 100%; } }
+
+/* Live seat count. script.js toggles .is-low at three or fewer and .is-full
+   when the cap is reached, and adds .is-soldout to the matching button. */
+.bh-seats {
+  margin: 0 0 1.25rem; padding: 0.75rem 1rem;
+  border-left: 3px solid var(--bh-ocean); background: var(--bh-ocean-soft);
+  border-radius: 2px; font-size: 0.86rem; line-height: 1.55;
+}
+.bh-seats:empty { display: none; }
+/* "January is fully booked" - a statement of fact, not a warning, so it is
+   quieter than the seat line it sits above. */
+.bh-booked {
+  margin: 0 0 0.9rem; padding: 0.6rem 0.9rem;
+  background: var(--gold-light); border-left: 3px solid #B8860B;
+  border-radius: 2px; font-size: 0.84rem; color: #8A6508; font-weight: 600;
+}
+.bh-seats strong { color: var(--bh-ocean); font-weight: 700; }
+.bh-seats.is-low { border-left-color: #B8860B; background: var(--gold-light); }
+.bh-seats.is-low strong { color: #8A6508; }
+.bh-seats.is-full { border-left-color: #B91C1C; background: #FDF0F0; }
+.bh-seats.is-full strong { color: #B91C1C; }
+
+/* ── KRX Product Introductory Master Class (courses.html) ───────────────
+   The fourth user of the .bh-* layout. Like .tt-wrap it re-tints only the two
+   accent variables every .bh-* rule already reads, so nothing else is
+   duplicated. The one addition is the two-tier price block: this course is
+   the only one sold at two prices. */
+.mc-wrap {
+  --bh-ocean: #6B4A8A;
+  --bh-ocean-soft: #F2EDF7;
+}
+.mc-wrap .bh-title em { color: var(--bh-ocean); }
+
+.mc-tiers {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 0.9rem; margin-bottom: 1rem;
+}
+.mc-tier {
+  display: flex; flex-direction: column; gap: 0.3rem;
+  padding: 1.1rem 1.25rem;
+  border: 1px solid var(--border); border-radius: var(--radius-sm);
+  background: var(--white);
+}
+.mc-tier-feature { background: var(--bh-ocean-soft); border-color: var(--bh-ocean); }
+.mc-tier-label {
+  font-size: 0.74rem; letter-spacing: 0.08em; text-transform: uppercase;
+  color: var(--text-light); font-weight: 700;
+}
+.mc-tier-price { font-size: 1.6rem; font-weight: 700; color: var(--bh-ocean); line-height: 1.1; }
+.mc-tier-sub { font-size: 0.82rem; color: var(--text-light); }
+
 /* payment plans */
 .tt-plans { margin-bottom: 1.4rem; }
 .tt-plan-grid {
