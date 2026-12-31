@@ -13,7 +13,7 @@
   <meta http-equiv="X-Content-Type-Options" content="nosniff"/>
   <meta name="referrer" content="strict-origin-when-cross-origin"/>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' fill='%238B4F1C'/><text y='74' x='16' font-size='70' font-family='Georgia,serif' fill='%23C9A84C'>L</text></svg>"/>
-  <link rel="stylesheet" href="styles.css?v=45"/>
+  <link rel="stylesheet" href="styles.css?v=46"/>
 </head>
 <body>
 
@@ -309,19 +309,30 @@
           </div>
         </div>
 
-        <div class="mc-tiers">
-          <div class="mc-tier">
+        <!-- Real radios rather than clickable divs, so the keyboard and a
+             screen reader treat this as the choice it is. The Reserve button
+             stays inert until one is picked - see the tier-choice block in
+             script.js - so nobody registers without saying which they want. -->
+        <h3 class="bh-sub mc-choose">Choose your option</h3>
+        <div class="mc-tiers" role="radiogroup" aria-label="Choose your option">
+          <label class="mc-tier">
+            <input type="radio" name="mcOption" class="mc-tier-radio"
+                   value="Without the starter kit — TTD 2,000 (TTD 1,000 down)"/>
             <span class="mc-tier-label">Without the starter kit</span>
             <span class="mc-tier-price">TTD 2,000</span>
             <span class="mc-tier-sub">TTD 1,000 down payment</span>
-          </div>
-          <div class="mc-tier mc-tier-feature">
+            <span class="mc-tier-pick">Select</span>
+          </label>
+          <label class="mc-tier mc-tier-feature">
+            <input type="radio" name="mcOption" class="mc-tier-radio"
+                   value="With the professional starter kit — TTD 3,500 (TTD 1,750 down)"/>
             <span class="mc-tier-label">With the professional starter kit</span>
             <span class="mc-tier-price">TTD 3,500</span>
             <span class="mc-tier-sub">TTD 1,750 down payment</span>
-          </div>
+            <span class="mc-tier-pick">Select</span>
+          </label>
         </div>
-        <p class="bh-note">A 50% down payment secures your place on whichever option you choose. Tell us which one when you register.</p>
+        <p class="bh-note">A 50% down payment secures your place on whichever option you choose.</p>
 
         <p class="bh-seats" data-seat-status="KRX Product Introductory Master Class"></p>
 
@@ -429,19 +440,26 @@
           </div>
         </div>
 
-        <div class="mc-tiers">
-          <div class="mc-tier">
+        <h3 class="bh-sub mc-choose">Choose your option</h3>
+        <div class="mc-tiers" role="radiogroup" aria-label="Choose your option">
+          <label class="mc-tier">
+            <input type="radio" name="peelOption" class="mc-tier-radio"
+                   value="Without the starter kit — TTD 2,000 (TTD 1,000 down)"/>
             <span class="mc-tier-label">Without the starter kit</span>
             <span class="mc-tier-price">TTD 2,000</span>
             <span class="mc-tier-sub">TTD 1,000 down payment</span>
-          </div>
-          <div class="mc-tier mc-tier-feature">
+            <span class="mc-tier-pick">Select</span>
+          </label>
+          <label class="mc-tier mc-tier-feature">
+            <input type="radio" name="peelOption" class="mc-tier-radio"
+                   value="With the professional starter kit — TTD 3,800 (TTD 1,900 down)"/>
             <span class="mc-tier-label">With the professional starter kit</span>
             <span class="mc-tier-price">TTD 3,800</span>
             <span class="mc-tier-sub">TTD 1,900 down payment</span>
-          </div>
+            <span class="mc-tier-pick">Select</span>
+          </label>
         </div>
-        <p class="bh-note">A 50% down payment secures your place on whichever option you choose. Tell us which one when you register.</p>
+        <p class="bh-note">A 50% down payment secures your place on whichever option you choose.</p>
 
         <p class="bh-seats" data-seat-status="KRX Chemical Peel Master Class"></p>
 
@@ -1033,6 +1051,6 @@
   </div>
 </footer>
 
-<script src="script.js?v=61"></script>
+<script src="script.js?v=62"></script>
 </body>
 </html>

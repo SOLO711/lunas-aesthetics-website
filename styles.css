@@ -3991,6 +3991,46 @@ tr.client-blocked td { background: #FFF1F1; }
 .mc-tier-price { font-size: 1.6rem; font-weight: 700; color: var(--bh-ocean); line-height: 1.1; }
 .mc-tier-sub { font-size: 0.82rem; color: var(--text-light); }
 
+/* ── Picking a tier ──
+   The tiers used to be two panels that just sat there, so the price people
+   saw was whichever they happened to read. They are a choice, so they are
+   radios now, and the Reserve button stays inert until one is picked. */
+.mc-choose { margin-bottom: 0.75rem; }
+.mc-tier { cursor: pointer; position: relative; transition: border-color .18s, box-shadow .18s, background .18s; }
+/* Off-screen rather than display:none, so it keeps keyboard focus. */
+.mc-tier-radio {
+  position: absolute; opacity: 0; width: 1px; height: 1px;
+  margin: 0; pointer-events: none;
+}
+.mc-tier-pick {
+  margin-top: 0.55rem; align-self: flex-start;
+  font-size: 0.74rem; letter-spacing: 0.08em; text-transform: uppercase; font-weight: 700;
+  padding: 0.35rem 0.8rem; border-radius: 999px;
+  border: 1px solid var(--bh-ocean); color: var(--bh-ocean); background: transparent;
+}
+.mc-tier:hover { border-color: var(--bh-ocean); box-shadow: 0 2px 10px rgba(0,0,0,0.06); }
+/* :focus-within gives the keyboard the same ring the mouse gets on hover. */
+.mc-tier:focus-within { border-color: var(--bh-ocean); box-shadow: 0 0 0 3px var(--bh-ocean-soft); }
+.mc-tier.is-picked,
+.mc-tier:has(.mc-tier-radio:checked) {
+  border-color: var(--bh-ocean); border-width: 2px; padding: calc(1.1rem - 1px) calc(1.25rem - 1px);
+  background: var(--bh-ocean-soft);
+}
+.mc-tier.is-picked .mc-tier-pick,
+.mc-tier:has(.mc-tier-radio:checked) .mc-tier-pick {
+  background: var(--bh-ocean); color: #fff;
+}
+.mc-tier.is-picked .mc-tier-pick::before,
+.mc-tier:has(.mc-tier-radio:checked) .mc-tier-pick::before { content: '✓ '; }
+
+/* The CTA before a tier has been picked. Deliberately the same treatment as
+   a fully booked button, because it is the same idea: visible, obviously not
+   ready to click, and saying why. */
+.btn.is-needs-option {
+  background: #E8E4DE; border-color: #E8E4DE; color: #8A8178;
+  cursor: not-allowed; pointer-events: none;
+}
+
 /* payment plans */
 .tt-plans { margin-bottom: 1.4rem; }
 .tt-plan-grid {

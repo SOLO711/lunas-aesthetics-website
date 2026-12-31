@@ -3298,6 +3298,10 @@ if (contactForm) {
           body: JSON.stringify({
             name: cName, phone: cPhone, email: cEmail,
             course: fd.get('courseRef') || 'Unknown Course',
+            // Which tier they picked, for a course sold at two prices. The
+            // server records it on the row; it never changes the fee, which
+            // is still looked up from the course record by name.
+            option: fd.get('optionRef') || '',
             website: fd.get('website') || '',
           }),
         });
@@ -6078,9 +6082,16 @@ function initPageTransitions() {
         href.startsWith('mailto:') || href.startsWith('tel:') ||
         link.target === '_blank') return;
     link.addEventListener('click', e => {
+      // Read the href NOW rather than using the one captured when this was
+      // bound. Several links are rewritten after load - a master class whose
+      // tier has just been chosen, a course the seat count has closed - and
+      // navigating to the bind-time value would quietly send people to the
+      // wrong URL, or to a page that removing the href was meant to prevent.
+      const current = link.getAttribute('href');
+      if (!current || current.startsWith('#')) return;
       e.preventDefault();
       document.body.classList.add('page-leaving');
-      setTimeout(() => { window.location.href = href; }, 260);
+      setTimeout(() => { window.location.href = current; }, 260);
     });
   });
 }
@@ -6768,6 +6779,56 @@ function _seatLookup(seats, name) {
   });
 })();
 
+/* ── Courses page: a course sold at two prices makes you pick one ──
+   Two priced panels sitting side by side read as information, so whichever
+   one someone's eye landed on became "the price". They are a choice, so the
+   Reserve button does nothing until one is chosen, and the choice travels
+   with the link so it reaches the enrolment rather than living only in
+   somebody's memory of which card they looked at. */
+(function () {
+  const groups = document.querySelectorAll('.mc-tiers[role="radiogroup"]');
+  if (!groups.length) return;
+
+  groups.forEach(group => {
+    const section = group.closest('[data-course-name]');
+    const cta = section && section.querySelector('[data-seat-cta]');
+    if (!cta) return;
+
+    const baseHref = cta.getAttribute('href') || '';
+    const baseText = cta.textContent;
+    const radios = [...group.querySelectorAll('.mc-tier-radio')];
+    if (!radios.length) return;
+
+    // A full course is already inert and says so. Never talk over that: being
+    // sold out outranks not having chosen, and re-adding href here would undo
+    // the seat check that runs asynchronously alongside this.
+    const soldOut = () => cta.classList.contains('is-soldout');
+
+    function apply() {
+      if (soldOut()) return;
+      const picked = radios.find(r => r.checked);
+      radios.forEach(r => r.closest('.mc-tier')?.classList.toggle('is-picked', r.checked));
+      if (picked) {
+        cta.classList.remove('is-needs-option');
+        cta.removeAttribute('aria-disabled');
+        cta.setAttribute('href', baseHref + '&option=' + encodeURIComponent(picked.value));
+        cta.textContent = baseText;
+      } else {
+        cta.classList.add('is-needs-option');
+        cta.setAttribute('aria-disabled', 'true');
+        cta.removeAttribute('href');
+        cta.textContent = 'Choose an option above';
+      }
+    }
+
+    group.addEventListener('change', apply);
+    // Browsers restore checked radios on a back-navigation or refresh, so the
+    // button has to be brought back in step rather than assumed unchosen.
+    window.addEventListener('pageshow', apply);
+    apply();
+  });
+})();
+
 /* ── Contact page: pre-fill form from ?course= URL param ── */
 (function () {
   const form = document.getElementById('contactForm');
@@ -6780,12 +6841,21 @@ function _seatLookup(seats, name) {
   const subjectEl = form.querySelector('[name="subject"]');
   const msgEl     = form.querySelector('[name="message"]');
 
+  // Which price tier they picked, for a course sold at two. Written into the
+  // message as well as the hidden field so it is visible to the student
+  // before they send - if the wrong one came through, they can see it.
+  const option = (params.get('option') || '').slice(0, 120);
+
   if (subjectEl) subjectEl.value = 'Course Enrollment';
   if (msgEl && !msgEl.value) {
-    msgEl.value = 'I am interested in enrolling in:\n' + course + '\n\nPlease contact me with more information about availability, upcoming dates, and payment options.';
+    msgEl.value = 'I am interested in enrolling in:\n' + course
+      + (option ? '\n\nOption chosen: ' + option : '')
+      + '\n\nPlease contact me with more information about availability, upcoming dates, and payment options.';
   }
   const courseRefEl = form.querySelector('[name="courseRef"]');
   if (courseRefEl) courseRefEl.value = course;
+  const optionRefEl = form.querySelector('[name="optionRef"]');
+  if (optionRefEl) optionRefEl.value = option;
 
   // Tell them before they fill the form in, not after. Only a courtesy - the
   // server checks again when the form is submitted, which is the real limit.

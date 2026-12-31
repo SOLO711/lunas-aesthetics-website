@@ -46,6 +46,11 @@ export async function onRequestPost({ request, env }) {
   const phone = clean(body.phone, 40);
   const email = clean(body.email, 160);
   const course = clean(body.course, 200) || 'Unknown Course';
+  // Which price tier the student picked, for the two master classes sold at
+  // two prices. Recorded for Chel-C only - it never sets the fee, which is
+  // still looked up from the course record below, so a tampered value cannot
+  // change what anybody is charged.
+  const option = clean(body.option, 120);
 
   if (!name) return bad('Please enter your name.');
   if (phone && !isPhone(phone)) return bad('Please enter a valid phone number.');
@@ -87,7 +92,11 @@ export async function onRequestPost({ request, env }) {
     amountOriginal: priced.amountOriginal,
     enrolledDate: new Date().toISOString().split('T')[0],
     status: 'pending',
-    notes: priced.note,
+    option,
+    // Put it at the front of the notes too. The admin table already shows
+    // notes, so the choice is visible without a new column, and it survives
+    // any export that takes the notes field.
+    notes: [option ? 'Option chosen: ' + option : '', priced.note].filter(Boolean).join(' — '),
     unpriced: !!priced.unpriced,         // surfaced as a warning in the admin table
     source: 'website',
   };
