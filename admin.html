@@ -8,7 +8,7 @@
   <meta name="referrer" content="no-referrer"/>
   <meta name="robots" content="noindex, nofollow"/>
   <title>Admin | Luna's Esthetics</title>
-  <link rel="stylesheet" href="styles.css?v=44"/>
+  <link rel="stylesheet" href="styles.css?v=45"/>
 </head>
 <body class="admin-page">
 
@@ -729,25 +729,30 @@
 
       <div class="admin-card">
         <div class="admin-card-head">
-          <h3>Student manual</h3>
+          <h3>Student manuals</h3>
           <span id="shManualNote" style="font-size:0.82rem;color:#9CA3AF;"></span>
         </div>
         <div class="admin-card-body">
           <p style="font-size:0.86rem;color:var(--text-light);margin:0 0 1rem;line-height:1.6;">
-            The course manual students download from the bottom of the KRX shop.
-            <strong>Only approved accounts can see or download it</strong> — the same
-            approval that unlocks wholesale pricing. PDF only, up to 700KB.
+            The course manuals students download from the bottom of the KRX shop.
+            <strong>Only approved accounts can see or download them</strong> — the same
+            approval that unlocks wholesale pricing, and every approved account can
+            get every manual here. PDF only, up to 700KB each.
           </p>
-          <div id="shManualCurrent" style="display:flex;gap:0.9rem;align-items:center;flex-wrap:wrap;padding:0.85rem 1rem;background:var(--pink-bg,#FDF7F7);border-radius:6px;margin-bottom:1rem;">
-            <span id="shManualName" style="font-size:0.88rem;font-weight:700;flex:1;min-width:160px;">Checking…</span>
-            <button class="btn-admin btn-admin-ghost" id="shManualRemove" style="display:none;color:#a33;">Remove</button>
+          <!-- One row per manual, built by loadShopManual(). Each course can
+               have its own; replacing one never touches the others. -->
+          <div id="shManualList" style="margin-bottom:1rem;">
+            <div style="font-size:0.88rem;color:var(--text-light);">Checking…</div>
           </div>
-          <div style="display:flex;gap:0.75rem;align-items:center;flex-wrap:wrap;">
+          <div style="display:flex;gap:0.75rem;align-items:center;flex-wrap:wrap;padding-top:0.9rem;border-top:1px solid var(--border,#EEE);">
+            <input type="text" id="shManualNewTitle" placeholder="Manual name, e.g. KRX Chemical Peel Manual"
+                   style="flex:1;min-width:220px;padding:0.55rem 0.75rem;border:1px solid var(--border,#DDD);border-radius:6px;font-size:0.86rem;"/>
             <label class="btn-admin btn-admin-pink" style="cursor:pointer;margin:0;">
-              <input type="file" id="shManualFile" accept=".pdf,application/pdf" hidden/>
-              <span id="shManualPickText">Upload a manual</span>
+              <input type="file" id="shManualNewFile" accept=".pdf,application/pdf" hidden/>
+              <span>Add a manual</span>
             </label>
           </div>
+          <p style="font-size:0.8rem;color:#9CA3AF;margin:0.6rem 0 0;">Type the name first, then pick the PDF.</p>
           <div id="shManualMsg" style="display:none;margin-top:0.9rem;padding:0.6rem 0.8rem;border-radius:6px;font-size:0.85rem;line-height:1.5;"></div>
         </div>
       </div>
@@ -1377,6 +1382,6 @@
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
-<script src="script.js?v=60"></script>
+<script src="script.js?v=61"></script>
 </body>
 </html>

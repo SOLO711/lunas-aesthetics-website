@@ -2133,17 +2133,43 @@ let _proAccount = { loaded: false, signedIn: false, status: null, canOrder: fals
    approved account, so there is nothing to decide here beyond whether one
    came back - and the download endpoint checks approval again regardless,
    because a hidden button is not a permission. */
+function _manualSize(bytes) {
+  const n = Number(bytes) || 0;
+  if (!n) return '';
+  return n > 1048576 ? (n / 1048576).toFixed(1) + 'MB' : Math.max(1, Math.round(n / 1024)) + 'KB';
+}
+
+// One card per manual the server says this account may have. The list is
+// rebuilt from scratch every time, so losing approval empties it rather
+// than leaving a stale download button behind.
 function renderProManual() {
-  const wrap = document.getElementById('krxManualWrap');
-  if (!wrap) return;
-  const m = _proAccount.manual;
-  wrap.hidden = !(m && m.name);
-  if (!m || !m.name) return;
-  const meta = document.getElementById('krxManualMeta');
-  if (meta) {
-    const kb = Number(m.size) || 0;
-    const size = kb > 1048576 ? (kb / 1048576).toFixed(1) + 'MB' : Math.max(1, Math.round(kb / 1024)) + 'KB';
-    meta.textContent = 'Your course manual, free to download as a student. PDF, ' + size + '.';
+  const list = document.getElementById('krxManualList');
+  if (!list) return;
+  const manuals = Array.isArray(_proAccount.manuals) ? _proAccount.manuals : [];
+  list.hidden = manuals.length === 0;
+  list.innerHTML = '';
+  for (const m of manuals) {
+    if (!m || !m.slug) continue;
+    const size = _manualSize(m.size);
+    const row = document.createElement('div');
+    row.className = 'krx-manual';
+    row.innerHTML =
+      '<div class="krx-manual-icon" aria-hidden="true">' +
+        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">' +
+        '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>' +
+        '<polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/>' +
+        '<polyline points="9 15 12 18 15 15"/></svg>' +
+      '</div>' +
+      '<div class="krx-manual-text"><h3></h3><p></p></div>' +
+      '<button type="button" class="btn btn-primary krx-manual-btn">Download the manual</button>';
+    // Titles and filenames come from the database, so they are set as text
+    // rather than markup - an apostrophe in a course name must not be able
+    // to rewrite this card.
+    row.querySelector('h3').textContent = m.title || 'Course manual';
+    row.querySelector('p').textContent =
+      'Free to download as a student.' + (size ? ' PDF, ' + size + '.' : '');
+    row.querySelector('button').dataset.manualSlug = m.slug;
+    list.appendChild(row);
   }
 }
 
@@ -2160,7 +2186,7 @@ async function fetchProAccount() {
         email: b.email || '',
         name: b.name || '',
         certificate: b.certificate || null,
-        manual: b.manual || null,
+        manuals: Array.isArray(b.manuals) ? b.manuals : [],
       };
       return _proAccount;
     }
@@ -2717,8 +2743,12 @@ function initProStore(cfg) {
     );
     document.getElementById('krxAccountBtn')?.addEventListener('click', () => proAuth?.open());
 
-    document.getElementById('krxManualBtn')?.addEventListener('click', async function () {
-      const btn = this;
+    // Delegated: the download buttons are rebuilt by renderProManual() every
+    // time the account changes, so a listener bound to one would be lost.
+    document.getElementById('krxManualList')?.addEventListener('click', async function (ev) {
+      const btn = ev.target.closest('[data-manual-slug]');
+      if (!btn) return;
+      const slug = btn.dataset.manualSlug;
       const box = document.getElementById('krxManualMsg');
       const say = (t, good) => {
         if (!box) return;
@@ -2730,7 +2760,7 @@ function initProStore(cfg) {
       btn.disabled = true; btn.textContent = 'Preparing...';
       say('');
       try {
-        const r = await fetch('/api/public/pro-auth/manual', { credentials: 'same-origin' });
+        const r = await fetch('/api/public/pro-auth/manual?slug=' + encodeURIComponent(slug), { credentials: 'same-origin' });
         if (!r.ok) {
           const b = await r.json().catch(() => ({}));
           say(b.error || "That didn't download. Please try again.");
@@ -2745,7 +2775,7 @@ function initProStore(cfg) {
         // so the gated URL never lands in history or a referrer.
         const url = URL.createObjectURL(await r.blob());
         const a = document.createElement('a');
-        a.href = url; a.download = 'KRX Student Manual.pdf';
+        a.href = url; a.download = (btn.closest('.krx-manual')?.querySelector('h3')?.textContent || 'KRX Student Manual') + '.pdf';
         document.body.appendChild(a); a.click(); a.remove();
         setTimeout(() => URL.revokeObjectURL(url), 60000);
         say('Downloaded. Check your downloads folder.', true);
@@ -5230,35 +5260,87 @@ async function renderShopPanel(opts) {
 /* ── the student manual, admin side ──
    Kept out of the ordinary save/dirty flow: it is a file, not a field, so an
    upload applies at once rather than waiting on "Save stock". */
+// A title becomes the storage key, so it has to survive the server's
+// /^[a-z0-9][a-z0-9-]{0,39}$/ check. Anything that cannot is rejected in the
+// handler rather than silently turned into something unrecognisable.
+function _manualSlugFrom(title) {
+  return String(title || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 40)
+    .replace(/-+$/, '');
+}
+
 async function loadShopManual() {
-  const nameEl = document.getElementById('shManualName');
-  const removeBtn = document.getElementById('shManualRemove');
-  const pick = document.getElementById('shManualPickText');
+  const list = document.getElementById('shManualList');
   const note = document.getElementById('shManualNote');
-  if (!nameEl) return;
+  if (!list) return;
   try {
     const r = await fetch('/api/admin/manual', { credentials: 'same-origin' });
     const b = await r.json().catch(() => ({}));
-    const m = b && b.ok ? b.manual : null;
-    if (m && m.name) {
-      const kb = Math.max(1, Math.round((Number(m.size) || 0) / 1024));
-      const when = m.uploadedAt ? new Date(m.uploadedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
-      // the record can outlive the bytes; say so rather than promise a
-      // download that would fail for every student who tried it
-      nameEl.textContent = b.present === false
-        ? m.name + ' — file missing, please upload it again'
-        : m.name + '  (' + kb + 'KB' + (when ? ', added ' + when : '') + ')';
-      if (removeBtn) removeBtn.style.display = '';
-      if (pick) pick.textContent = 'Replace it';
-      if (note) note.textContent = b.present === false ? 'Needs re-uploading' : 'Students can download this';
-    } else {
-      nameEl.textContent = 'No manual uploaded yet.';
-      if (removeBtn) removeBtn.style.display = 'none';
-      if (pick) pick.textContent = 'Upload a manual';
+    const manuals = b && b.ok && Array.isArray(b.manuals) ? b.manuals : [];
+    list.innerHTML = '';
+
+    if (!manuals.length) {
+      const empty = document.createElement('div');
+      empty.style.cssText = 'font-size:0.88rem;color:var(--text-light);padding:0.85rem 1rem;background:var(--pink-bg,#FDF7F7);border-radius:6px;';
+      empty.textContent = 'No manuals uploaded yet.';
+      list.appendChild(empty);
       if (note) note.textContent = '';
+      return;
+    }
+
+    let anyMissing = false;
+    for (const m of manuals) {
+      const kb = Math.max(1, Math.round((Number(m.size) || 0) / 1024));
+      const when = m.uploadedAt
+        ? new Date(m.uploadedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+        : '';
+      if (m.present === false) anyMissing = true;
+
+      const row = document.createElement('div');
+      row.style.cssText = 'display:flex;gap:0.9rem;align-items:center;flex-wrap:wrap;padding:0.85rem 1rem;background:var(--pink-bg,#FDF7F7);border-radius:6px;margin-bottom:0.6rem;';
+
+      const txt = document.createElement('span');
+      txt.style.cssText = 'font-size:0.88rem;font-weight:700;flex:1;min-width:160px;';
+      // Straight from the database, so set as text - a stray angle bracket
+      // in a filename must not become markup in the admin panel.
+      txt.textContent = (m.title || 'Course manual') + (m.present === false
+        ? ' — file missing, please upload it again'
+        : '  (' + (m.name || '') + ', ' + kb + 'KB' + (when ? ', added ' + when : '') + ')');
+      row.appendChild(txt);
+
+      const replace = document.createElement('label');
+      replace.className = 'btn-admin btn-admin-ghost';
+      replace.style.cssText = 'cursor:pointer;margin:0;';
+      replace.innerHTML = '<input type="file" accept=".pdf,application/pdf" hidden/><span>Replace</span>';
+      const inp = replace.querySelector('input');
+      inp.dataset.manualSlug = m.slug;
+      inp.dataset.manualTitle = m.title || 'Course manual';
+      row.appendChild(replace);
+
+      const rm = document.createElement('button');
+      rm.className = 'btn-admin btn-admin-ghost';
+      rm.style.color = '#a33';
+      rm.textContent = 'Remove';
+      rm.dataset.manualRemove = m.slug;
+      rm.dataset.manualTitle = m.title || 'Course manual';
+      row.appendChild(rm);
+
+      list.appendChild(row);
+    }
+    if (note) {
+      note.textContent = anyMissing
+        ? 'One needs re-uploading'
+        : manuals.length + ' manual' + (manuals.length === 1 ? '' : 's') + ' students can download';
     }
   } catch (e) {
-    nameEl.textContent = "Couldn't check just now.";
+    list.innerHTML = '';
+    const err = document.createElement('div');
+    err.style.cssText = 'font-size:0.88rem;color:var(--text-light);';
+    err.textContent = "Couldn't check just now.";
+    list.appendChild(err);
   }
 }
 
@@ -5383,14 +5465,21 @@ async function _shSaveStock() {
     el.style.background = good ? '#ECFDF5' : '#FEF2F2';
     el.style.color = good ? '#065F46' : '#991B1B';
   };
-  on('shManualFile', 'change', async function () {
-    const file = this.files && this.files[0];
+  // Shared by every upload path below. The slug is what the server keys the
+  // manual on, so a replace MUST reuse the existing slug rather than
+  // re-deriving it from a title the user may have retyped differently.
+  async function _shUploadManual(file, slug, title) {
     if (!file) return;
+    if (!slug) {
+      _shManualMsg('Please give the manual a name first - letters and numbers.');
+      return;
+    }
     _shManualMsg('Uploading…', true);
-    this.disabled = true;
     try {
       const fd = new FormData();
       fd.append('file', file, file.name || 'manual.pdf');
+      fd.append('slug', slug);
+      if (title) fd.append('title', title);
       const r = await fetch('/api/admin/manual', { method: 'POST', credentials: 'same-origin', body: fd });
       const b = await r.json().catch(() => ({}));
       _shManualMsg(r.ok && b.ok
@@ -5399,21 +5488,60 @@ async function _shSaveStock() {
     } catch (e) {
       _shManualMsg('That did not upload. Please check your connection and try again.');
     } finally {
-      this.disabled = false; this.value = '';
       loadShopManual();
     }
-  });
-  on('shManualRemove', 'click', async () => {
-    if (!confirm('Remove the student manual?\n\nStudents will no longer see it at the bottom of the shop. You can upload it again at any time.')) return;
-    _shManualMsg('Removing…', true);
+  }
+
+  // Adding a new one: the title types the slug.
+  on('shManualNewFile', 'change', async function () {
+    const file = this.files && this.files[0];
+    const titleEl = document.getElementById('shManualNewTitle');
+    const title = ((titleEl && titleEl.value) || '').trim();
+    const slug = _manualSlugFrom(title);
+    this.disabled = true;
     try {
-      const r = await fetch('/api/admin/manual', { method: 'DELETE', credentials: 'same-origin' });
-      const b = await r.json().catch(() => ({}));
-      _shManualMsg(r.ok && b.ok ? 'Removed.' : (b.error || "That didn't work. Please try again."), r.ok && b.ok);
-    } catch (e) {
-      _shManualMsg('That did not work. Please try again.');
-    } finally { loadShopManual(); }
+      if (file && !slug) {
+        _shManualMsg('Please give the manual a name first - letters and numbers.');
+        return;
+      }
+      await _shUploadManual(file, slug, title);
+      if (titleEl && slug) titleEl.value = '';
+    } finally {
+      this.disabled = false; this.value = '';
+    }
   });
+
+  // Replacing or removing an existing one. Delegated, because the rows are
+  // rebuilt by loadShopManual() every time.
+  const manualList = document.getElementById('shManualList');
+  if (manualList) {
+    manualList.addEventListener('change', async function (ev) {
+      const inp = ev.target.closest('input[type="file"][data-manual-slug]');
+      if (!inp) return;
+      const file = inp.files && inp.files[0];
+      inp.disabled = true;
+      try {
+        await _shUploadManual(file, inp.dataset.manualSlug, inp.dataset.manualTitle);
+      } finally {
+        inp.disabled = false; inp.value = '';
+      }
+    });
+    manualList.addEventListener('click', async function (ev) {
+      const btn = ev.target.closest('[data-manual-remove]');
+      if (!btn) return;
+      const slug = btn.dataset.manualRemove;
+      const title = btn.dataset.manualTitle || 'this manual';
+      if (!confirm('Remove ' + title + '?\n\nStudents will no longer see it at the bottom of the shop. You can upload it again at any time. Your other manuals are not affected.')) return;
+      _shManualMsg('Removing…', true);
+      try {
+        const r = await fetch('/api/admin/manual?slug=' + encodeURIComponent(slug), { method: 'DELETE', credentials: 'same-origin' });
+        const b = await r.json().catch(() => ({}));
+        _shManualMsg(r.ok && b.ok ? 'Removed.' : (b.error || "That didn't work. Please try again."), r.ok && b.ok);
+      } catch (e) {
+        _shManualMsg('That did not work. Please try again.');
+      } finally { loadShopManual(); }
+    });
+  }
 
   // Delegated so the handler survives every re-render of the table.
   const body = document.getElementById('shStockBody');

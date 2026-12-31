@@ -3966,6 +3966,13 @@ tr.client-blocked td { background: #FFF1F1; }
 }
 .mc-wrap .bh-title em { color: var(--bh-ocean); }
 
+/* The peel class shares every .mc-* rule and only re-tints, so the two
+   master classes stay visibly siblings without reading as duplicates. */
+.peel-wrap {
+  --bh-ocean: #1F6F5C;
+  --bh-ocean-soft: #ECF5F2;
+}
+
 .mc-tiers {
   display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
   gap: 0.9rem; margin-bottom: 1rem;
